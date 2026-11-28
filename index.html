@@ -130,6 +130,7 @@
 
     iframe[src*="netlify"], .netlify-badge, #netlify-badge, [class*="netlify-badge"], [id*="netlify-badge"] { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; width: 0 !important; height: 0 !important; position: fixed !important; z-index: -9999 !important; left: -9999px !important; top: -9999px !important; }
 
+    /* ===== PALETTE MODAL ===== */
     .palette-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 2000; display: none; flex-direction: column; padding: 30px 60px; }
     .palette-modal.active { display: flex; }
     .palette-modal-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; flex-shrink: 0; }
@@ -171,6 +172,35 @@
     .palette-gif-canvas { width: 100%; height: 100%; }
     .palette-gif-download { position: static; width: 100%; height: 46px; border-radius: 8px; }
     .palette-gif-download svg { width: 22px; height: 22px; }
+
+    /* ===== КНОПКА ЗВУКА (перечёркнутый динамик) ===== */
+    .sound-toggle {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.85);
+      border: 2px solid rgba(160,216,241,0.6);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1500;
+      backdrop-filter: blur(8px);
+      transition: all 0.3s;
+      animation: soundPulse 2s ease-in-out infinite;
+    }
+    .sound-toggle:hover { background: rgba(160,216,241,0.2); border-color: #a0d8f1; transform: scale(1.1); }
+    .sound-toggle svg { width: 32px; height: 32px; fill: #fff; }
+    .sound-toggle.active { border-color: #4ade80; animation: none; }
+    .sound-toggle.active svg { fill: #4ade80; }
+    .sound-toggle.hidden { opacity: 0; pointer-events: none; }
+    @keyframes soundPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(160,216,241,0.4); }
+      50% { box-shadow: 0 0 0 15px rgba(160,216,241,0); }
+    }
 
     @media (max-width:1400px){.gallery-grid{gap:30px}.rainbow-dot{width:28px;height:28px}}
     @media (max-width:1100px){
@@ -253,6 +283,13 @@
   <div class="gallery-wrapper" id="galleryWrapper"></div>
   <div class="marquee-container"><div class="marquee-content" id="marqueeContent"></div></div>
 
+  <!-- КНОПКА ЗВУКА (перечёркнутый динамик) -->
+  <button class="sound-toggle" id="soundToggle" title="Tap to enable sound">
+    <svg viewBox="0 0 24 24" id="soundIcon">
+      <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+    </svg>
+  </button>
+
   <div class="palette-modal" id="paletteModal">
     <div class="palette-modal-header">
       <div class="palette-modal-title">PALETTE COLLECTION</div>
@@ -316,13 +353,15 @@
     langBtn.addEventListener('click',(e)=>{e.stopPropagation();langDropdown.classList.toggle('active');});
     document.addEventListener('click',()=>langDropdown.classList.remove('active'));
 
-    // ===== ЛАЙКИ: надёжная система с JSONBin.io =====
+    // ===== ЛАЙКИ: улучшенная система с надёжной синхронизацией =====
     const JSONBIN_BIN_ID = '6b071368ac6210605aa3ea42';
     const JSONBIN_API_KEY = '$2a$10$hUQDAT2EXv4KxO3Ttbb8guf98X4PWnTErdgegsJbW7EVJNS7c/Mce';
     const DEFAULT_LIKES = { "1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0,"11":0,"12":0,"13":0,"14":0,"15":0 };
     let globalLikes = { ...DEFAULT_LIKES };
+    let localLikes = { ...DEFAULT_LIKES }; // локальные изменения
     let saveTimeout = null;
     let likesInitAttempts = 0;
+    let isSaving = false;
 
     async function initLikesBin() {
       try {
@@ -356,13 +395,16 @@
         }
         const data = await res.json();
         if (data && data.record && Object.keys(data.record).length > 0) {
+          // Сохраняем серверные значения
+          const serverLikes = { ...data.record };
+          // Берём максимум между сервером и локальными изменениями
           Object.keys(DEFAULT_LIKES).forEach(id => {
-            const serverVal = data.record[id] || 0;
-            const localVal = globalLikes[id] || 0;
+            const serverVal = serverLikes[id] || 0;
+            const localVal = localLikes[id] || 0;
             globalLikes[id] = Math.max(serverVal, localVal);
           });
           updateAllHeartDisplays();
-          console.log('Likes loaded:', globalLikes);
+          console.log('Likes loaded from server:', globalLikes);
         } else {
           if (likesInitAttempts < 2) {
             likesInitAttempts++;
@@ -383,26 +425,50 @@
       localStorage.setItem('stroboscope_likes', JSON.stringify(globalLikes));
       clearTimeout(saveTimeout);
       saveTimeout = setTimeout(async () => {
+        if (isSaving) return;
+        isSaving = true;
         try {
+          // Сначала читаем актуальное значение с сервера
+          const readRes = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
+            headers: { 'X-Master-Key': JSONBIN_API_KEY }
+          });
+          let serverData = {};
+          if (readRes.ok) {
+            const data = await readRes.json();
+            if (data && data.record) serverData = data.record;
+          }
+          
+          //Merge: берём максимум между сервером и нашими локальными значениями
+          const mergedLikes = { ...serverData };
+          Object.keys(globalLikes).forEach(id => {
+            const serverVal = serverData[id] || 0;
+            const localVal = globalLikes[id] || 0;
+            mergedLikes[id] = Math.max(serverVal, localVal);
+          });
+          
           const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}`, {
             method: 'PUT',
             headers: { 'X-Master-Key': JSONBIN_API_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify(globalLikes)
+            body: JSON.stringify(mergedLikes)
           });
           if (!res.ok) {
             console.warn('JSONBin save failed:', res.status);
             if (res.status === 404) await initLikesBin();
           } else {
-            console.log('Likes saved:', globalLikes);
+            console.log('Likes saved:', mergedLikes);
+            globalLikes = { ...mergedLikes };
+            updateAllHeartDisplays();
           }
         } catch(e) { console.warn('JSONBin save error:', e); }
-      }, 300);
+        isSaving = false;
+      }, 500);
     }
 
     function getLikes(id) { return globalLikes[id] || 0; }
 
     function incrementLikes(id) {
       globalLikes[id] = (globalLikes[id] || 0) + 1;
+      localLikes[id] = (localLikes[id] || 0) + 1;
       saveGlobalLikes();
       return globalLikes[id];
     }
@@ -459,7 +525,6 @@
       heart.innerHTML=`<svg class="heart-svg" viewBox="0 0 24 24" style="color:${heartColor}"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="${heartColor}" stroke="${heartColor}" stroke-width="1"/></svg><div class="heart-count" id="hc-${item.id}" style="color:${textColor}">${getLikes(item.id)}</div>`;
       circleDiv.appendChild(heart);
       
-      // Лайк по клику на сердечко
       heart.addEventListener('click',(e)=>{ 
         e.stopPropagation(); 
         const n = incrementLikes(item.id);
@@ -481,7 +546,6 @@
       frame.appendChild(top); frame.appendChild(ct);
       div.appendChild(circleDiv); div.appendChild(frame);
       
-      // Переход на страницу анимации по клику на круг
       circleDiv.addEventListener('click',(e)=>{ 
         e.stopPropagation(); 
         window.location.href=`page${item.id}.html`; 
@@ -556,6 +620,7 @@
 
     let activeColors = allPalettes[0].colors;
     let gifAnimFrame=null, gifPhase=0;
+    let isDownloading = false; // флаг для предотвращения повторных кликов во время генерации
 
     function renderLeftCol(){
       paletteLeftCol.innerHTML='';
@@ -595,13 +660,41 @@
       frame();
     }
 
-    function downloadBlob(blob,name){ const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000); }
+    function downloadBlob(blob,name){ 
+      const url=URL.createObjectURL(blob); 
+      const a=document.createElement('a'); 
+      a.href=url; 
+      a.download=name; 
+      document.body.appendChild(a);
+      a.click(); 
+      document.body.removeChild(a);
+      setTimeout(()=>URL.revokeObjectURL(url),2000); 
+    }
 
+    // PNG скачивание — всегда работает
     pngDownloadBtn.addEventListener('click',()=>{
-      pngCanvas.toBlob(b=>{ if(b){ downloadBlob(b,'stroboscope-palette.png'); pngDownloadBtn.classList.add('copied'); setTimeout(()=>pngDownloadBtn.classList.remove('copied'),1500); } },'image/png');
+      if (isDownloading) return;
+      isDownloading = true;
+      // Перерисовываем canvas перед скачиванием
+      drawRings(pngCanvas.getContext('2d'), 2000, activeColors, 0);
+      pngCanvas.toBlob(b=>{ 
+        if(b){ 
+          downloadBlob(b,'stroboscope-palette.png'); 
+          pngDownloadBtn.classList.add('copied'); 
+          setTimeout(()=>{
+            pngDownloadBtn.classList.remove('copied');
+            isDownloading = false;
+          },1500); 
+        } else {
+          isDownloading = false;
+        }
+      },'image/png');
     });
 
+    // GIF скачивание — всегда работает
     gifDownloadBtn.addEventListener('click',async()=>{
+      if (isDownloading) return;
+      isDownloading = true;
       gifDownloadBtn.innerHTML='<span style="font-size:10px;color:#fff">…</span>';
       try{
         const W=480,H=480,n=activeColors.length;
@@ -678,6 +771,7 @@
       setTimeout(()=>{
         gifDownloadBtn.classList.remove('copied');
         gifDownloadBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
+        isDownloading = false;
       },1500);
     });
 
