@@ -709,7 +709,7 @@
 
     const allPalettes = RAW_PALETTES.trim().split('\n').map((line, idx) => {
       const colors = line.split(',').map(c => c.trim().toUpperCase()).filter(c => c.startsWith('#'));
-      return { id: idx, name: `Palette #${idx + 1}`, colors };
+      return { id: idx, colors };
     }).filter(p => p.colors.length >= 5);
 
     function drawRings(ctx, size, colors, phase){
@@ -734,8 +734,9 @@
       paletteLeftCol.innerHTML='';
       allPalettes.forEach((p,idx)=>{
         const card=document.createElement('div'); card.className='palette-card'; card.dataset.idx=idx;
+        // ИСПРАВЛЕНО: просто номер без точки и дублирования
         card.innerHTML=`<button class="palette-item-copy" title="Copy colors">COPY</button>
-          <div class="palette-card-name">${idx+1}. ${p.name.replace('Palette #','')}</div>
+          <div class="palette-card-name">${idx+1}</div>
           <div class="palette-rect">${p.colors.map(c=>`<div class="palette-rect-color" style="background:${c}" title="${c}"></div>`).join('')}</div>
           <button class="create-btn">create</button>`;
         card.querySelector('.palette-item-copy').addEventListener('click',e=>{
@@ -774,153 +775,227 @@
       pngCanvas.toBlob(b=>{ if(b){ downloadBlob(b,'stroboscope-palette.png'); pngDownloadBtn.classList.add('copied'); setTimeout(()=>pngDownloadBtn.classList.remove('copied'),1500); } },'image/png');
     });
 
-    // ===== СОБСТВЕННЫЙ GIF89a ЭНКОДЕР (без gif.js, без воркеров) =====
+    // ===== НАДЁЖНЫЙ GIF89a ЭНКОДЕР =====
     function hexToRGB(h){ h=h.replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
-    function buildGifPalette256(userColors){
-      const pal=[];
-      for(const c of userColors){ const rgb=hexToRGB(c); pal.push(rgb); }
-      while(pal.length<256) pal.push([0,0,0]);
-      return pal;
-    }
-    function lzwEncode(pixels, minCodeSize){
-      const clearCode=1<<minCodeSize, eoiCode=clearCode+1;
-      let codeSize=minCodeSize+1, nextCode=eoiCode+1;
-      const dict=new Map();
-      const output=[];
-      let buffer=0, bitCount=0;
-      const writeCode=(code)=>{
-        buffer|=(code<<bitCount);
-        bitCount+=codeSize;
-        while(bitCount>=8){ output.push(buffer&0xFF); buffer>>=8; bitCount-=8; }
-      };
-      writeCode(clearCode);
-      let current=pixels[0];
-      for(let i=1;i<pixels.length;i++){
-        const pixel=pixels[i];
-        const key=(current<<8)|pixel;
-        if(dict.has(key)){ current=dict.get(key); }
-        else{
-          writeCode(current);
-          if(nextCode<4096){
-            dict.set(key,nextCode++);
-            if(nextCode===(1<<codeSize)&&codeSize<12) codeSize++;
-          } else {
-            writeCode(clearCode);
-            dict.clear();
-            nextCode=eoiCode+1;
-            codeSize=minCodeSize+1;
-          }
-          current=pixel;
-        }
-      }
-      writeCode(current);
-      writeCode(eoiCode);
-      if(bitCount>0) output.push(buffer&0xFF);
-      return output;
-    }
-    function quantizeFrame(imageData, palette256){
+
+    // Квантизация: для каждого пикселя найти ближайший цвет в палитре
+    function quantizeFrame(imageData, paletteRGB){
       const data=imageData.data;
       const pixels=new Uint8Array(data.length/4);
       const cache=new Map();
       for(let i=0;i<pixels.length;i++){
         const r=data[i*4], g=data[i*4+1], b=data[i*4+2];
         const key=(r<<16)|(g<<8)|b;
-        if(cache.has(key)){ pixels[i]=cache.get(key); }
-        else{
-          let bestIdx=0, bestDist=Infinity;
-          for(let j=0;j<256;j++){
-            const c=palette256[j];
-            const dr=c[0]-r, dg=c[1]-g, db=c[2]-b;
-            const dist=dr*dr+dg*dg+db*db;
-            if(dist<bestDist){ bestDist=dist; bestIdx=j; }
-          }
-          cache.set(key,bestIdx);
-          pixels[i]=bestIdx;
+        if(cache.has(key)){ pixels[i]=cache.get(key); continue; }
+        let bestIdx=0, bestDist=Infinity;
+        for(let j=0;j<paletteRGB.length;j++){
+          const c=paletteRGB[j];
+          const dr=c[0]-r, dg=c[1]-g, db=c[2]-b;
+          const dist=dr*dr+dg*dg+db*db;
+          if(dist<bestDist){ bestDist=dist; bestIdx=j; if(dist===0) break; }
         }
+        cache.set(key,bestIdx);
+        pixels[i]=bestIdx;
       }
       return pixels;
     }
-    function createGIF(frames, width, height, palette256){
-      const bytes=[];
-      const w16=v=>{ bytes.push(v&0xFF,(v>>8)&0xFF); };
-      const w8=v=>{ bytes.push(v&0xFF); };
-      const ws=s=>{ for(let i=0;i<s.length;i++) bytes.push(s.charCodeAt(i)); };
+
+    // LZW-сжатие для GIF (проверенный алгоритм)
+    function lzwEncode(pixels, minCodeSize){
+      const clearCode = 1 << minCodeSize;
+      const eoiCode = clearCode + 1;
+      let codeSize = minCodeSize + 1;
+      let nextCode = eoiCode + 1;
+      
+      const table = new Map();
+      const output = [];
+      let bitBuffer = 0;
+      let bitCount = 0;
+      
+      const emit = (code) => {
+        bitBuffer |= (code << bitCount);
+        bitCount += codeSize;
+        while (bitCount >= 8) {
+          output.push(bitBuffer & 0xFF);
+          bitBuffer >>= 8;
+          bitCount -= 8;
+        }
+      };
+      
+      const initTable = () => {
+        table.clear();
+        nextCode = eoiCode + 1;
+        codeSize = minCodeSize + 1;
+      };
+      
+      emit(clearCode);
+      initTable();
+      
+      let w = pixels[0];
+      for (let i = 1; i < pixels.length; i++) {
+        const k = pixels[i];
+        const wk = (w << 8) | k;
+        if (table.has(wk)) {
+          w = table.get(wk);
+        } else {
+          emit(w);
+          if (nextCode < 4096) {
+            table.set(wk, nextCode++);
+            if (nextCode > (1 << codeSize) && codeSize < 12) {
+              codeSize++;
+            }
+          } else {
+            emit(clearCode);
+            initTable();
+          }
+          w = k;
+        }
+      }
+      emit(w);
+      emit(eoiCode);
+      
+      if (bitCount > 0) {
+        output.push(bitBuffer & 0xFF);
+      }
+      
+      return output;
+    }
+
+    function createGIF(frames, width, height, paletteRGB){
+      const bytes = [];
+      const w16 = v => { bytes.push(v & 0xFF, (v >> 8) & 0xFF); };
+      const w8 = v => { bytes.push(v & 0xFF); };
+      const ws = s => { for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i)); };
+      
+      // Header
       ws('GIF89a');
       w16(width); w16(height);
-      w8(0xF7); w8(0); w8(0);
-      for(let i=0;i<256;i++){ const c=palette256[i]||[0,0,0]; w8(c[0]); w8(c[1]); w8(c[2]); }
+      w8(0xF7); // GCT flag=1, color resolution=8 (256 colors), sort=0, GCT size=7 (256 entries)
+      w8(0); w8(0); // background color index, aspect ratio
+      
+      // Global Color Table (256 entries)
+      for (let i = 0; i < 256; i++) {
+        const c = paletteRGB[i] || [0, 0, 0];
+        w8(c[0]); w8(c[1]); w8(c[2]);
+      }
+      
+      // Netscape Extension (loop forever)
       w8(0x21); w8(0xFF); w8(0x0B);
       ws('NETSCAPE2.0');
       w8(3); w8(1); w16(0); w8(0);
-      for(const frame of frames){
+      
+      // Frames
+      for (const frame of frames) {
+        // Graphic Control Extension
         w8(0x21); w8(0xF9); w8(4);
-        w8(0x04);
-        w16(frame.delay);
-        w8(0); w8(0);
+        w8(0x04); // disposal=1 (do not dispose), no user input, no transparent
+        w16(frame.delay); // delay in 1/100 sec
+        w8(0); // transparent color index
+        w8(0); // block terminator
+        
+        // Image Descriptor
         w8(0x2C);
-        w16(0); w16(0);
+        w16(0); w16(0); // left, top
         w16(width); w16(height);
-        w8(0);
+        w8(0); // no local color table, not interlaced
+        
+        // LZW Minimum Code Size
         w8(8);
-        const lzwData=lzwEncode(frame.pixels,8);
-        for(let i=0;i<lzwData.length;i+=255){
-          const chunk=Math.min(255,lzwData.length-i);
+        
+        // LZW Compressed Data
+        const lzwData = lzwEncode(frame.pixels, 8);
+        for (let i = 0; i < lzwData.length; i += 255) {
+          const chunk = Math.min(255, lzwData.length - i);
           w8(chunk);
-          for(let j=0;j<chunk;j++) w8(lzwData[i+j]);
+          for (let j = 0; j < chunk; j++) w8(lzwData[i + j]);
         }
-        w8(0);
+        w8(0); // block terminator
       }
+      
+      // Trailer
       w8(0x3B);
+      
       return new Uint8Array(bytes);
     }
 
-    gifDownloadBtn.addEventListener('click',async()=>{
-      gifDownloadBtn.innerHTML='<span style="font-size:10px;color:#fff">…</span>';
-      try{
-        const W=480, H=480, n=activeColors.length;
-        const palette256=buildGifPalette256(activeColors);
-        const off=document.createElement('canvas'); off.width=W; off.height=H;
-        const octx=off.getContext('2d');
-        const frames=[];
-        for(let f=0;f<n;f++){
-          drawRings(octx,W,activeColors,f);
-          const imgData=octx.getImageData(0,0,W,H);
-          const pixels=quantizeFrame(imgData,palette256);
-          frames.push({ pixels, delay:9 });
+    gifDownloadBtn.addEventListener('click', async () => {
+      gifDownloadBtn.innerHTML = '<span style="font-size:10px;color:#fff">…</span>';
+      try {
+        const W = 480, H = 480;
+        const userColors = activeColors;
+        
+        // Палитра: пользовательские цвета + чёрный до 256
+        const paletteRGB = userColors.map(hexToRGB);
+        while (paletteRGB.length < 256) paletteRGB.push([0, 0, 0]);
+        
+        const off = document.createElement('canvas');
+        off.width = W; off.height = H;
+        const octx = off.getContext('2d');
+        
+        const frames = [];
+        const n = userColors.length;
+        
+        for (let f = 0; f < n; f++) {
+          drawRings(octx, W, userColors, f);
+          const imgData = octx.getImageData(0, 0, W, H);
+          const pixels = quantizeFrame(imgData, paletteRGB);
+          frames.push({ pixels, delay: 9 }); // 90ms per frame
+          
+          // Разгрузка event loop каждые 3 кадра
+          if (f % 3 === 2) await new Promise(r => setTimeout(r, 0));
         }
-        const gifBytes=createGIF(frames,W,H,palette256);
-        const blob=new Blob([gifBytes],{type:'image/gif'});
-        downloadBlob(blob,'stroboscope-palette.gif');
+        
+        const gifBytes = createGIF(frames, W, H, paletteRGB);
+        const blob = new Blob([gifBytes], { type: 'image/gif' });
+        downloadBlob(blob, 'stroboscope-palette.gif');
         gifDownloadBtn.classList.add('copied');
-      }catch(e){
-        console.error('GIF error:',e);
-        pngCanvas.toBlob(b=>{ if(b) downloadBlob(b,'stroboscope-palette.png'); },'image/png');
+      } catch (e) {
+        console.error('GIF error:', e);
+        pngCanvas.toBlob(b => { if (b) downloadBlob(b, 'stroboscope-palette.png'); }, 'image/png');
       }
-      setTimeout(()=>{
+      setTimeout(() => {
         gifDownloadBtn.classList.remove('copied');
-        gifDownloadBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
-      },1500);
+        gifDownloadBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
+      }, 1500);
     });
 
-    paletteBtn.addEventListener('click',()=>{
+    paletteBtn.addEventListener('click', () => {
       paletteModal.classList.add('active');
       renderLeftCol();
       createPalette(allPalettes[0]);
-      paletteLeftCol.scrollTop=0;
+      paletteLeftCol.scrollTop = 0;
     });
-    paletteClose.addEventListener('click',()=>{
+    paletteClose.addEventListener('click', () => {
       paletteModal.classList.remove('active');
-      if(gifAnimFrame) cancelAnimationFrame(gifAnimFrame);
+      if (gifAnimFrame) cancelAnimationFrame(gifAnimFrame);
     });
 
     buildLangDropdown();
     applyLanguage(detectLanguage());
     renderStroboscopes(filteredStroboscopes);
     loadGlobalLikes();
-    setInterval(loadGlobalLikes,30000);
-    setInterval(refreshAllCaps,60000);
+    setInterval(loadGlobalLikes, 30000);
+    setInterval(refreshAllCaps, 60000);
 
-    document.addEventListener('DOMContentLoaded',()=>{ const canvas=document.querySelector('.js-canvas'); const ctx=canvas.getContext('2d'); const rc=()=>{canvas.width=window.innerWidth;canvas.height=window.innerHeight;}; rc(); window.addEventListener('resize',rc); const parts=Array.from({length:100},()=>({x:Math.random()*canvas.width,y:Math.random()*canvas.height,r:Math.random()*2+1,s:Math.random()*0.5+0.1,a:Math.random()*Math.PI*2,c:`hsl(${Math.random()*360},70%,60%)`})); const anim=()=>{ ctx.clearRect(0,0,canvas.width,canvas.height); parts.forEach(p=>{ p.x+=Math.cos(p.a)*p.s;p.y+=Math.sin(p.a)*p.s; if(p.x<0||p.x>canvas.width)p.a=Math.PI-p.a; if(p.y<0||p.y>canvas.height)p.a=-p.a; ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.globalAlpha=0.6;ctx.fill(); }); requestAnimationFrame(anim); }; anim(); });
+    document.addEventListener('DOMContentLoaded', () => {
+      const canvas = document.querySelector('.js-canvas');
+      const ctx = canvas.getContext('2d');
+      const rc = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+      rc();
+      window.addEventListener('resize', rc);
+      const parts = Array.from({ length: 100 }, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, r: Math.random() * 2 + 1, s: Math.random() * 0.5 + 0.1, a: Math.random() * Math.PI * 2, c: `hsl(${Math.random() * 360},70%,60%)` }));
+      const anim = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        parts.forEach(p => {
+          p.x += Math.cos(p.a) * p.s; p.y += Math.sin(p.a) * p.s;
+          if (p.x < 0 || p.x > canvas.width) p.a = Math.PI - p.a;
+          if (p.y < 0 || p.y > canvas.height) p.a = -p.a;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fillStyle = p.c; ctx.globalAlpha = 0.6; ctx.fill();
+        });
+        requestAnimationFrame(anim);
+      };
+      anim();
+    });
   </script>
 </body>
 </html>
