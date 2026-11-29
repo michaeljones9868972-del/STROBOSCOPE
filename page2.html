@@ -91,10 +91,10 @@
       amplitude.smooth(0.8);
       fft = new p5.FFT(0.8, 1024);
 
-      song = loadSound('m1.mp3', () => {
+      song = loadSound('m2.mp3', () => {
         amplitude.setInput(song);
         fft.setInput(song);
-      }, (err) => { console.error('m1.mp3 error:', err); });
+      }, (err) => { console.error('m2.mp3 error:', err); });
 
       const playBtn = document.getElementById('playBtn');
 
