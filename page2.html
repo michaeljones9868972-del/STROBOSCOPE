@@ -1,319 +1,307 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Stroboscope - Prism (Bass Focus)</title>
-<link rel="icon" type="image/png" sizes="16x16" href="favicon16x16.png">
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body {
-    width: 100%; height: 100%;
-    background: #000;
-    overflow: hidden;
-    font-family: 'Arial Black', Arial, sans-serif;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Stroboscope - Prism</title>
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon16x16.png">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/addons/p5.sound.min.js"></script>
+  <style>
+    body { margin: 0; padding: 0; overflow: hidden; background: #000; cursor: default; }
+    canvas { display: block; position: fixed; top: 0; left: 0; z-index: 1; }
 
-  #mainCanvas {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-    background: #000;
-    cursor: default;
-  }
+    #playBtn {
+      position: fixed;
+      right: 30px;
+      bottom: 26px;
+      z-index: 1000;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transform: rotate(-5deg);
+      transition: transform .2s ease, opacity .4s ease;
+    }
+    #playBtn:hover  { transform: rotate(-5deg) scale(1.07); }
+    #playBtn:active { transform: rotate(-5deg) scale(.95); }
+    #playBtn.hidden { opacity: 0; pointer-events: none; }
 
-  /* Кнопка PLAY — стикер в правом нижнем углу */
-  #playBtn {
-    position: fixed;
-    right: 30px;
-    bottom: 26px;
-    z-index: 1000;
-    background: transparent;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-    transform: rotate(-5deg);
-    transition: transform .2s ease, opacity .4s ease;
-  }
-  #playBtn:hover  { transform: rotate(-5deg) scale(1.07); }
-  #playBtn:active { transform: rotate(-5deg) scale(.95); }
-  #playBtn.hidden { opacity: 0; pointer-events: none; }
-
-  #playBtn .scribble {
-    position: absolute;
-    left: -14px;
-    top: -10px;
-    width: calc(100% + 28px);
-    height: calc(100% + 20px);
-    z-index: -1;
-  }
-  #playBtn .sticker {
-    position: relative;
-    display: inline-block;
-    font-family: Impact, 'Arial Black', Haettenschweiler, sans-serif;
-    font-size: 36px;
-    letter-spacing: 3px;
-    color: #fff;
-    background: #000;
-    padding: 4px 20px 8px;
-    border: 3px solid #fff;
-    border-radius: 24px 18px 26px 16px / 18px 26px 16px 24px;
-    transform: skewX(-8deg);
-    text-shadow: 0 0 1px #fff;
-  }
-</style>
+    #playBtn .scribble {
+      position: absolute;
+      left: -14px;
+      top: -10px;
+      width: calc(100% + 28px);
+      height: calc(100% + 20px);
+      z-index: -1;
+    }
+    #playBtn .sticker {
+      position: relative;
+      display: inline-block;
+      font-family: Impact, 'Arial Black', Haettenschweiler, sans-serif;
+      font-size: 36px;
+      letter-spacing: 3px;
+      color: #fff;
+      background: #000;
+      padding: 4px 20px 8px;
+      border: 3px solid #fff;
+      border-radius: 24px 18px 26px 16px / 18px 26px 16px 24px;
+      transform: skewX(-8deg);
+      text-shadow: 0 0 1px #fff;
+    }
+  </style>
 </head>
 <body>
+  <button id="playBtn" title="Play sound">
+    <svg class="scribble" viewBox="0 0 150 90" xmlns="http://www.w3.org/2000/svg">
+      <path d="M8 78 C 40 50, 80 30, 142 10" stroke="#e01b2f" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M10 12 C 50 35, 95 58, 140 78" stroke="#e01b2f" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M25 84 C 60 66, 105 44, 128 26" stroke="#e01b2f" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75"/>
+    </svg>
+    <span class="sticker">PLAY</span>
+  </button>
 
-<canvas id="mainCanvas"></canvas>
+  <script>
+    let cols = ['#FFB300', '#C0392B', '#9B1B5C', '#E898B8', '#5BC8E0', '#FFFFFF', '#FFB300', '#C0392B', '#9B1B5C', '#E898B8', '#5BC8E0'];
+    let MAX_INIT_SIZE, MAX_ANGLE_STEP, MIN_SIZE;
+    let initSize, initAngle, initColIndex;
+    let isPaused = false, pausedLevel = 0;
+    let song, amplitude, fft, level = 0, lastLevel = 0;
+    let particles = [], lastBurstTime = 0, minBurstInterval = 300;
+    let isAudioStarted = false;
+    let detachedCircles = [];
+    let DETACH_LIFE = 240;
+    let bassEnergy = 0, prevBassEnergy = 0;
+    let beatDetected = false, beatDecay = 0;
+    let smoothLevel = 0, pulseIntensity = 0;
+    let lastDetachTime = 0;
 
-<button id="playBtn" title="Play sound">
-  <svg class="scribble" viewBox="0 0 150 90" xmlns="http://www.w3.org/2000/svg">
-    <path d="M8 78 C 40 50, 80 30, 142 10" stroke="#e01b2f" stroke-width="6" fill="none" stroke-linecap="round"/>
-    <path d="M10 12 C 50 35, 95 58, 140 78" stroke="#e01b2f" stroke-width="6" fill="none" stroke-linecap="round"/>
-    <path d="M25 84 C 60 66, 105 44, 128 26" stroke="#e01b2f" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75"/>
-  </svg>
-  <span class="sticker">PLAY</span>
-</button>
+    function setup() {
+      let cnv = createCanvas(windowWidth, windowHeight);
+      cnv.style('position', 'fixed');
+      cnv.style('top', '0');
+      cnv.style('left', '0');
+      cnv.style('z-index', '1');
+      rectMode(CENTER); noStroke();
+      MAX_INIT_SIZE = max(width, height) * 0.45;
+      MAX_ANGLE_STEP = PI / 20; MIN_SIZE = 8;
+      initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
 
-<script>
-const COLORS = [
-  '#FFB300', '#C0392B', '#9B1B5C', '#E898B8', '#5BC8E0', '#FFFFFF',
-];
-const RING_COUNT = 12;
+      amplitude = new p5.Amplitude();
+      amplitude.smooth(0.8);
+      fft = new p5.FFT(0.8, 1024);
 
-let audioCtx = null;
-let masterGain = null;
-let oscillators = [];
-let isPlaying = false;
-let isPaused = false;
-let isMuted = false;
-let animFrameId = null;
+      song = loadSound('m1.mp3', () => {
+        amplitude.setInput(song);
+        fft.setInput(song);
+      }, (err) => { console.error('m1.mp3 error:', err); });
 
-const canvas = document.getElementById('mainCanvas');
-const ctx = canvas.getContext('2d');
+      const playBtn = document.getElementById('playBtn');
 
-function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-resizeCanvas();
-window.addEventListener('resize', resizeCanvas);
+      playBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tryStartAudio();
+      });
 
-function drawRings(ctx, w, h, time, outerRingPhase) {
-  const cx = w / 2;
-  const cy = h / 2;
-  const maxR = Math.min(w, h) * 0.44;
-  const ringWidth = maxR / RING_COUNT;
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('#playBtn')) return;
+        if (!isAudioStarted) return;
+        togglePause();
+      });
 
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, w, h);
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!isAudioStarted) tryStartAudio();
+          else togglePause();
+        }
+        if (e.key === 'Escape') window.location.href = 'index.html';
+        if (e.key === 'm' || e.key === 'M') toggleMute();
+      });
+    }
 
-  const pulse = 1 + Math.sin(time * 2) * 0.015;
+    function tryStartAudio() {
+      if (!song || isAudioStarted) return;
+      userStartAudio().then(() => {
+        isAudioStarted = true;
+        song.loop();
+        lastBurstTime = millis();
+        document.getElementById('playBtn').classList.add('hidden');
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) elem.requestFullscreen().catch(() => {});
+      }).catch(() => {});
+    }
 
-  for (let i = 0; i < RING_COUNT; i++) {
-    const color = COLORS[i % COLORS.length];
+    function toggleMute() {
+      if (!isAudioStarted) return;
+      if (song.isPlaying()) song.pause();
+      else { song.loop(); lastBurstTime = millis(); }
+    }
 
-    if (i === RING_COUNT - 1) {
-      const r = ringWidth * pulse;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-    } else {
-      let outerR = maxR * (1 - i / RING_COUNT) * pulse;
-      let innerR = maxR * (1 - (i + 1) / RING_COUNT) * pulse;
+    function togglePause() {
+      if (!isAudioStarted) return;
+      isPaused = !isPaused;
+      if (isPaused) {
+        pausedLevel = level;
+        song.pause();
+        particles = [];
+        detachedCircles = [];
+      } else {
+        song.loop();
+        lastBurstTime = millis();
+      }
+    }
 
-      if (i === 0 && outerRingPhase > 0.01) {
-        outerR += outerRingPhase * ringWidth * 1.2;
+    function analyzeAudio() {
+      if (!isAudioStarted || !fft) return;
+      const spectrum = fft.analyze();
+      const bins = spectrum.length;
+      let bassSum = 0;
+      const bassEnd = Math.floor(bins * 0.1);
+      for (let i = 0; i < bassEnd; i++) bassSum += spectrum[i] / 255;
+      bassEnergy = bassSum / bassEnd;
+      const bassDelta = bassEnergy - prevBassEnergy;
+      if (bassDelta > 0.06 && bassEnergy > 0.12) {
+        beatDetected = true;
+        beatDecay = 1.0;
+      }
+      prevBassEnergy = bassEnergy;
+      beatDecay *= 0.92;
+      const rawLevel = amplitude.getLevel();
+      smoothLevel = smoothLevel * 0.7 + rawLevel * 0.3;
+      pulseIntensity = pulseIntensity * 0.85 + beatDecay * 0.15;
+      level = smoothLevel + pulseIntensity * 0.3;
+    }
+
+    function draw() {
+      background(0);
+      if (isPaused) {
+        drawCirclesStatic(pausedLevel);
+        return;
+      }
+      if (isAudioStarted) {
+        analyzeAudio();
+        let now = millis();
+        let delta = abs(level - lastLevel);
+        if (delta > 0.04 && level > 0.08 && now - lastBurstTime > minBurstInterval) {
+          particles = [];
+          createBurst(initSize, cols[initColIndex % cols.length]);
+          lastBurstTime = now;
+        }
+        lastLevel = level;
+
+        const currentMaxSize = initSize * map(level, 0, 0.6, 1, 1.8);
+        const maxDim = max(width, height);
+        if (currentMaxSize >= maxDim * 0.95 && detachedCircles.length === 0 && now - lastDetachTime > 2000) {
+          detachCircle({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+          lastDetachTime = now;
+        }
+      } else {
+        level = 0.15 + 0.1 * sin(frameCount / 30);
+        bassEnergy = 0;
       }
 
-      ctx.beginPath();
-      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-      ctx.arc(cx, cy, innerR, 0, Math.PI * 2, true);
-      ctx.fillStyle = color;
-      ctx.fill();
+      for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].update(); particles[i].show();
+        if (particles[i].isDead()) particles.splice(i, 1);
+      }
+      drawCirclesBeat(level);
+      drawDetached();
+
+      let count = sin(frameCount / 150);
+      let angleStep = PI / 20 * count;
+      initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
+      initAngle += angleStep * 0.11;
+      if (initSize < MAX_INIT_SIZE * 0.88) {
+        initSize /= 0.88;
+        initColIndex = (initColIndex + cols.length - 1) % cols.length;
+      }
     }
-  }
 
-  ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(2, maxR * 0.008), 0, Math.PI * 2);
-  ctx.fillStyle = '#000';
-  ctx.fill();
-}
-
-let outerPhase = 0;
-let time = 0;
-let lastTs = 0;
-
-function animate(ts) {
-  if (!lastTs) lastTs = ts;
-  const dt = Math.min((ts - lastTs) / 1000, 0.05);
-  lastTs = ts;
-
-  if (!isPaused) {
-    time += dt;
-    outerPhase = (Math.sin(time * 0.25) + 1) / 2 * 0.5;
-  }
-
-  drawRings(ctx, canvas.width, canvas.height, time, outerPhase);
-  animFrameId = requestAnimationFrame(animate);
-}
-animFrameId = requestAnimationFrame(animate);
-
-// ===== AUDIO =====
-function initAudio() {
-  if (audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  masterGain = audioCtx.createGain();
-  masterGain.gain.value = 0.5;
-  masterGain.connect(audioCtx.destination);
-}
-
-function startBassSound() {
-  initAudio();
-  stopBassSound();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-
-  const now = audioCtx.currentTime;
-
-  const bass = audioCtx.createOscillator();
-  bass.type = 'sine';
-  bass.frequency.value = 55;
-  const bassGain = audioCtx.createGain();
-  bassGain.gain.setValueAtTime(0, now);
-  bassGain.gain.linearRampToValueAtTime(0.7, now + 0.1);
-
-  const lfo = audioCtx.createOscillator();
-  lfo.type = 'sine';
-  lfo.frequency.value = 2;
-  const lfoGain = audioCtx.createGain();
-  lfoGain.gain.value = 0.5;
-  lfo.connect(lfoGain);
-  lfoGain.connect(bassGain.gain);
-
-  bass.connect(bassGain);
-  bassGain.connect(masterGain);
-  bass.start(now);
-  lfo.start(now);
-
-  const sub = audioCtx.createOscillator();
-  sub.type = 'sine';
-  sub.frequency.value = 30;
-  const subGain = audioCtx.createGain();
-  subGain.gain.value = 0.4;
-  sub.connect(subGain);
-  subGain.connect(masterGain);
-  sub.start(now);
-
-  const shimmer = audioCtx.createOscillator();
-  shimmer.type = 'triangle';
-  shimmer.frequency.value = 880;
-  const shimGain = audioCtx.createGain();
-  shimGain.gain.setValueAtTime(0, now);
-  shimGain.gain.linearRampToValueAtTime(0.08, now + 0.5);
-
-  const shimLfo = audioCtx.createOscillator();
-  shimLfo.type = 'sine';
-  shimLfo.frequency.value = 4;
-  const shimLfoGain = audioCtx.createGain();
-  shimLfoGain.gain.value = 0.06;
-  shimLfo.connect(shimLfoGain);
-  shimLfoGain.connect(shimGain.gain);
-
-  shimmer.connect(shimGain);
-  shimGain.connect(masterGain);
-  shimmer.start(now);
-  shimLfo.start(now);
-
-  oscillators = [
-    { osc: bass, gain: bassGain },
-    { osc: lfo, gain: lfoGain },
-    { osc: sub, gain: subGain },
-    { osc: shimmer, gain: shimGain },
-    { osc: shimLfo, gain: shimLfoGain },
-  ];
-}
-
-function stopBassSound() {
-  oscillators.forEach(o => {
-    try { o.osc.stop(); } catch(e) {}
-    try { o.osc.disconnect(); } catch(e) {}
-    try { o.gain.disconnect(); } catch(e) {}
-  });
-  oscillators = [];
-}
-
-function pauseAudio() {
-  if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
-}
-function resumeAudio() {
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-}
-
-function toggleMute() {
-  if (!audioCtx || !masterGain) return;
-  isMuted = !isMuted;
-  masterGain.gain.value = isMuted ? 0 : 0.5;
-}
-
-// ===== INTERACTIONS =====
-const playBtn = document.getElementById('playBtn');
-
-playBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (isPlaying) return;
-  isPlaying = true;
-  isPaused = false;
-  startBassSound();
-  playBtn.classList.add('hidden');
-  const el = document.documentElement;
-  if (el.requestFullscreen) el.requestFullscreen().catch(()=>{});
-});
-
-canvas.addEventListener('click', (e) => {
-  if (e.target.closest('#playBtn')) return;
-  if (!isPlaying) return;
-  isPaused = !isPaused;
-  if (isPaused) pauseAudio();
-  else { resumeAudio(); lastTs = 0; }
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space') {
-    e.preventDefault();
-    if (!isPlaying) {
-      isPlaying = true;
-      isPaused = false;
-      startBassSound();
-      playBtn.classList.add('hidden');
-      const el = document.documentElement;
-      if (el.requestFullscreen) el.requestFullscreen().catch(()=>{});
-    } else {
-      isPaused = !isPaused;
-      if (isPaused) pauseAudio();
-      else { resumeAudio(); lastTs = 0; }
+    function detachCircle(circle) {
+      let angle = random(TWO_PI);
+      let speed = random(1.2, 2.5);
+      detachedCircles.push({
+        size: circle.size,
+        color: circle.color,
+        x: width / 2,
+        y: height / 2,
+        vx: cos(angle) * speed,
+        vy: sin(angle) * speed,
+        life: DETACH_LIFE,
+        maxLife: DETACH_LIFE
+      });
     }
-  }
-  if (e.key === 'Escape') window.location.href = 'index.html';
-  if (e.key === 'm' || e.key === 'M') toggleMute();
-});
 
-document.addEventListener('touchstart', (e) => {
-  if (e.touches.length > 1) e.preventDefault();
-}, { passive: false });
+    function drawDetached() {
+      for (let i = detachedCircles.length - 1; i >= 0; i--) {
+        let d = detachedCircles[i];
+        d.x += d.vx;
+        d.y += d.vy;
+        d.life--;
+        d.size *= 0.998;
 
-let lastTouchEnd = 0;
-document.addEventListener('touchend', (e) => {
-  const now = Date.now();
-  if (now - lastTouchEnd <= 300) e.preventDefault();
-  lastTouchEnd = now;
-}, false);
-</script>
+        let alpha = map(d.life, 0, d.maxLife * 0.4, 0, 255);
+        alpha = min(alpha, 255);
+        noStroke();
+        fill(red(d.color), green(d.color), blue(d.color), alpha);
+        ellipse(d.x, d.y, d.size, d.size);
+
+        if (d.life <= 0) detachedCircles.splice(i, 1);
+      }
+    }
+
+    function drawCirclesBeat(currentLevel) {
+      let count = sin(frameCount / 150);
+      let angleStep = PI / 20 * count;
+      let colIndex = initColIndex;
+      let size = initSize * map(currentLevel, 0, 0.6, 1, 1.8);
+      let angle = initAngle;
+      while (size > MIN_SIZE) {
+        push(); translate(width / 2, height / 2); rotate(angle);
+        fill(cols[colIndex % cols.length]); ellipse(0, 0, size, size); pop();
+        angle += angleStep * map(size, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
+        size *= 0.88; colIndex++;
+      }
+    }
+
+    function drawCirclesStatic(currentLevel) {
+      let angleStep = PI / 20;
+      let colIndex = initColIndex;
+      let size = initSize * map(currentLevel, 0, 0.5, 1, 1.5);
+      let angle = initAngle;
+      while (size > MIN_SIZE) {
+        push(); translate(width / 2, height / 2); rotate(angle);
+        fill(cols[colIndex % cols.length]); ellipse(0, 0, size, size); pop();
+        angle += angleStep * map(size, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
+        size *= 0.88; colIndex++;
+      }
+    }
+
+    function createBurst(size, color) {
+      for (let i = 0; i < 60; i++) particles.push(new Particle(width / 2, height / 2, color));
+    }
+
+    class Particle {
+      constructor(x, y, col) {
+        this.pos = createVector(x, y);
+        this.vel = p5.Vector.random2D().mult(random(4, 12));
+        this.acc = createVector(0, 0);
+        this.lifespan = 60; this.maxLife = this.lifespan;
+        this.color = col; this.size = random(2, 5);
+      }
+      update() { this.vel.add(this.acc); this.pos.add(this.vel); this.lifespan--; }
+      show() {
+        let alpha = map(this.lifespan, 0, this.maxLife, 0, 255);
+        if (this.lifespan < 15) alpha *= sin(frameCount * 0.2 + this.lifespan) * 0.5 + 0.5;
+        noStroke();
+        fill(red(this.color), green(this.color), blue(this.color), alpha);
+        ellipse(this.pos.x, this.pos.y, this.size);
+      }
+      isDead() { return this.lifespan < 0; }
+    }
+
+    function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+  </script>
 </body>
 </html>
