@@ -34,10 +34,10 @@
     let level = 0, lastLevel = 0;
     let particles = [], lastBurstTime = 0, minBurstInterval = 250;
     let isAudioStarted = false;
-    let detachedRings = [];
+    let expandingRings = []; // расширяющиеся кольца
     let floatingStars = [];
     let lastDetachTime = 0;
-    const MAX_DETACHED = 6;
+    const MAX_EXPANDING = 5;
 
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
     let prevBassEnergy = 0;
@@ -156,8 +156,9 @@
         const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
 
-        if (currentMaxSize / 2 >= halfHeight * 0.92 && now - lastDetachTime > 400 && detachedRings.length < MAX_DETACHED) {
-          detachRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+        // Создаём расширяющееся кольцо при достижении края
+        if (currentMaxSize / 2 >= halfHeight * 0.92 && now - lastDetachTime > 400 && expandingRings.length < MAX_EXPANDING) {
+          createExpandingRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
@@ -170,7 +171,8 @@
         bassSpike = 0;
       }
 
-      drawDetachedRings();
+      // Рисуем расширяющиеся кольца (на заднем плане)
+      drawExpandingRings();
       drawFloatingStars();
 
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -240,51 +242,29 @@
       }
     }
 
-    // ===== ГЛАВНОЕ ИСПРАВЛЕНИЕ =====
-    // Отделяется МАЛЕНЬКОЕ тонкое кольцо (размером с толщину ободка), не перекрывает центр
-    function detachRing(ring) {
-      // Размер внешнего кольца стобоскопа
-      let outerRadius = ring.size / 2;
-      // Размер следующего кольца (0.88 от внешнего)
-      let nextRadius = outerRadius * 0.88;
-      // Толщина внешнего ободка = разница между внешним и следующим кольцом
-      let ringThickness = outerRadius - nextRadius;
-      
-      // Отделившееся кольцо = размер ободка (не весь стобоскоп!)
-      let detachRadius = ringThickness * 1.5; // чуть больше толщины для видимости
-      let detachThickness = ringThickness * 0.6; // тонкое кольцо
-
-      // Направление: случайное, но кольцо маленькое — не перекроет центр
-      let angle = random(TWO_PI);
-      // ОЧЕНЬ медленная скорость — 1-2 пикселя за кадр
-      let speed = random(1.0, 2.0);
-      // Небольшой дрейф
-      let drift = random(-0.5, 0.5);
-
-      detachedRings.push({
-        radius: detachRadius,
-        thickness: detachThickness,
+    // ===== НОВАЯ ФУНКЦИЯ: расширяющееся кольцо как на референсе Envato =====
+    function createExpandingRing(ring) {
+      expandingRings.push({
+        radius: ring.size / 2, // начальный радиус = размер внешнего кольца
+        maxRadius: ring.size * 2.5, // максимальный радиус (расширяется)
+        thickness: ring.size * 0.06, // тонкое кольцо
         color: ring.color,
-        x: width / 2 + cos(angle) * (outerRadius + detachRadius), // начинается у края стобоскопа
-        y: height / 2 + sin(angle) * (outerRadius + detachRadius),
-        vx: cos(angle) * speed + drift,
-        vy: sin(angle) * speed + drift,
-        life: 600, // ОЧЕНЬ долго живёт (~10 секунд при 60fps)
-        maxLife: 600,
-        alpha: 255
+        alpha: 255,
+        life: 1.0, // 1.0 = начало, 0.0 = конец
+        expansionSpeed: 0.015 // медленное расширение
       });
 
-      // Звёзды
-      for (let i = 0; i < 4; i++) {
-        let starAngle = random(TWO_PI);
-        let dist = random(20, 60);
+      // Звёзды при создании
+      for (let i = 0; i < 8; i++) {
+        let angle = random(TWO_PI);
+        let dist = random(50, 150);
         floatingStars.push({
-          x: width / 2 + cos(angle) * outerRadius + cos(starAngle) * dist,
-          y: height / 2 + sin(angle) * outerRadius + sin(starAngle) * dist,
-          vx: cos(starAngle) * random(0.3, 0.8),
-          vy: sin(starAngle) * random(0.3, 0.8),
-          size: random(1, 3),
-          color: '#ffffff',
+          x: width / 2 + cos(angle) * dist,
+          y: height / 2 + sin(angle) * dist,
+          vx: cos(angle) * random(0.5, 1.5),
+          vy: sin(angle) * random(0.5, 1.5),
+          size: random(2, 5),
+          color: random() > 0.5 ? '#ffffff' : cols[floor(random(cols.length))],
           life: random(100, 200),
           maxLife: 200,
           twinkle: random(TWO_PI)
@@ -292,34 +272,30 @@
       }
     }
 
-    // ===== Медленно улетают, почти не меняют размер =====
-    function drawDetachedRings() {
-      for (let i = detachedRings.length - 1; i >= 0; i--) {
-        let d = detachedRings[i];
-        d.x += d.vx;
-        d.y += d.vy;
-        d.life--;
-
-        // Прозрачность: полностью видим 70% жизни, потом плавно гаснет
-        let lifeRatio = d.life / d.maxLife;
-        let alpha = lifeRatio > 0.3 ? 255 : map(lifeRatio, 0, 0.3, 0, 255);
-        alpha = constrain(alpha, 0, 255);
-
-        // Почти не уменьшается
-        d.radius *= 0.9998;
-        d.thickness *= 0.9998;
-
+    function drawExpandingRings() {
+      for (let i = expandingRings.length - 1; i >= 0; i--) {
+        let ring = expandingRings[i];
+        
+        // Плавно расширяем
+        ring.radius += (ring.maxRadius - ring.radius) * ring.expansionSpeed;
+        ring.life -= 0.008; // очень медленное затухание (~2 секунды)
+        ring.alpha = ring.life * 255;
+        ring.thickness *= 0.998; // медленно истончается
+        
+        if (ring.life <= 0) {
+          expandingRings.splice(i, 1);
+          continue;
+        }
+        
         push();
-        translate(d.x, d.y);
+        translate(width / 2, height / 2);
+        
         noFill();
-        strokeWeight(d.thickness);
-        stroke(red(d.color), green(d.color), blue(d.color), alpha);
-        ellipse(0, 0, d.radius * 2, d.radius * 2);
+        strokeWeight(ring.thickness);
+        stroke(red(ring.color), green(ring.color), blue(ring.color), ring.alpha);
+        ellipse(0, 0, ring.radius * 2, ring.radius * 2);
+        
         pop();
-
-        // Удаляем когда вышел за экран ИЛИ жизнь кончилась
-        let offscreen = (d.x < -100 || d.x > width + 100 || d.y < -100 || d.y > height + 100);
-        if (d.life <= 0 || offscreen) detachedRings.splice(i, 1);
       }
     }
 
