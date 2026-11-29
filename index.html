@@ -316,7 +316,7 @@
     langBtn.addEventListener('click',(e)=>{e.stopPropagation();langDropdown.classList.toggle('active');});
     document.addEventListener('click',()=>langDropdown.classList.remove('active'));
 
-    // ===== ЛАЙКИ: надёжная система с JSONBin.io =====
+    // ===== ЛАЙКИ =====
     const JSONBIN_BIN_ID = '6b071368ac6210605aa3ea42';
     const JSONBIN_API_KEY = '$2a$10$hUQDAT2EXv4KxO3Ttbb8guf98X4PWnTErdgegsJbW7EVJNS7c/Mce';
     const DEFAULT_LIKES = { "1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0,"11":0,"12":0,"13":0,"14":0,"15":0 };
@@ -389,7 +389,6 @@
       while (likeSaveQueue.length > 0) {
         const id = likeSaveQueue.shift();
         try {
-          // Читаем актуальное значение с сервера
           const readRes = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
             headers: { 'X-Master-Key': JSONBIN_API_KEY }
           });
@@ -399,11 +398,9 @@
             if (data && data.record) serverData = data.record;
           }
           
-          // Прибавляем +1 к серверному значению
           serverData[id] = (serverData[id] || 0) + 1;
           globalLikes[id] = serverData[id];
           
-          // Сохраняем на сервер
           const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}`, {
             method: 'PUT',
             headers: { 'X-Master-Key': JSONBIN_API_KEY, 'Content-Type': 'application/json' },
@@ -426,16 +423,14 @@
     }
 
     function incrementLikes(id) {
-      // Увеличиваем локально для мгновенной обратной связи
       globalLikes[id] = (globalLikes[id] || 0) + 1;
       updateHeartDisplay(id);
-      
-      // Добавляем в очередь для сохранения на сервер
       likeSaveQueue.push(id);
       processLikeQueue();
-      
       return globalLikes[id];
     }
+
+    function getLikes(id) { return globalLikes[id] || 0; }
 
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
     async function fetchMarketCap(contract){ if(/\d{2}\.\d{2}\.\d{4}/.test(contract))return null; if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
@@ -471,52 +466,59 @@
     function getContrastColor(base, palette){ let best=palette[0], bestC=0; palette.forEach(c=>{ const cr=contrastRatio(base,c); if(cr>bestC){bestC=cr;best=c;} }); return best; }
 
     function createStroboscopeItem(item, showImmediately=false){
-      const div=document.createElement('div'); div.className='stroboscope-item'; if(showImmediately)div.classList.add('visible');
-      const mcap=document.createElement('div'); mcap.className='mcap-badge'; mcap.textContent='MCAP'; div.appendChild(mcap);
-      const cap=document.createElement('div'); cap.className='cap-badge'; cap.dataset.contract=item.contract; cap.textContent='$—'; div.appendChild(cap);
-      const circleDiv=document.createElement('div'); circleDiv.className='stroboscope-circle';
-      const fb=document.createElement('img'); fb.src=generateCircleSVG(item.colors); fb.alt=item.name; circleDiv.appendChild(fb);
-      const real=new Image(); real.onload=function(){ fb.remove(); circleDiv.appendChild(real); }; real.onerror=function(){ real.remove(); }; real.src=item.image;
-      const heartColor=item.colors[0]; const textColor=getContrastColor(heartColor,item.colors);
-      const heart=document.createElement('div'); heart.className='heart-overlay';
-      heart.innerHTML=`<svg class="heart-svg" viewBox="0 0 24 24" style="color:${heartColor}"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="${heartColor}" stroke="${heartColor}" stroke-width="1"/></svg><div class="heart-count" id="hc-${item.id}" style="color:${textColor}">${getLikes(item.id)}</div>`;
-      circleDiv.appendChild(heart);
-      
-      // Клик на сердечко — добавляем лайк
-      heart.addEventListener('click',(e)=>{ 
-        e.stopPropagation(); 
-        const n = incrementLikes(item.id);
-        const hs = heart.querySelector('.heart-svg');
-        hs.classList.add('clicked');
-        setTimeout(() => hs.classList.remove('clicked'), 300);
-      });
-      
-      const frame=document.createElement('div'); frame.className='stroboscope-frame';
-      const top=document.createElement('div'); top.className='frame-top';
-      const icon=document.createElement('div'); icon.className='frame-icon'; const ii=document.createElement('img'); ii.src=generateCircleSVG(item.colors); ii.alt=item.name; icon.appendChild(ii);
-      const km=document.createElement('div'); km.className='frame-kaomoji'; km.textContent=item.kaomoji;
-      const nm=document.createElement('div'); nm.className='frame-name'; nm.textContent=item.ticker;
-      top.appendChild(icon); top.appendChild(km); top.appendChild(nm);
-      const ct=document.createElement('div'); ct.className='frame-contract'; ct.textContent=item.contract;
-      ct.addEventListener('click',async(e)=>{ e.stopPropagation(); try{await navigator.clipboard.writeText(item.contract);}catch(err){const t=document.createElement("textarea");t.value=item.contract;document.body.appendChild(t);t.select();document.execCommand("copy");document.body.removeChild(t);} ct.classList.add('copied'); setTimeout(()=>ct.classList.remove('copied'),2000); });
-      frame.appendChild(top); frame.appendChild(ct);
-      div.appendChild(circleDiv); div.appendChild(frame);
-      
-      // Клик на круг — переход на страницу анимации
-      circleDiv.addEventListener('click',(e)=>{ 
-        if (e.target.closest('.heart-overlay')) return;
-        e.stopPropagation(); 
-        window.location.href=`page${item.id}.html`; 
-      });
-      
-      return div;
+      try {
+        const div=document.createElement('div'); div.className='stroboscope-item'; if(showImmediately)div.classList.add('visible');
+        const mcap=document.createElement('div'); mcap.className='mcap-badge'; mcap.textContent='MCAP'; div.appendChild(mcap);
+        const cap=document.createElement('div'); cap.className='cap-badge'; cap.dataset.contract=item.contract; cap.textContent='$—'; div.appendChild(cap);
+        const circleDiv=document.createElement('div'); circleDiv.className='stroboscope-circle';
+        const fb=document.createElement('img'); fb.src=generateCircleSVG(item.colors); fb.alt=item.name; circleDiv.appendChild(fb);
+        const real=new Image(); real.onload=function(){ fb.remove(); circleDiv.appendChild(real); }; real.onerror=function(){ real.remove(); }; real.src=item.image;
+        const heartColor=item.colors[0]; const textColor=getContrastColor(heartColor,item.colors);
+        const heart=document.createElement('div'); heart.className='heart-overlay';
+        heart.innerHTML=`<svg class="heart-svg" viewBox="0 0 24 24" style="color:${heartColor}"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="${heartColor}" stroke="${heartColor}" stroke-width="1"/></svg><div class="heart-count" id="hc-${item.id}" style="color:${textColor}">${getLikes(item.id)}</div>`;
+        circleDiv.appendChild(heart);
+        
+        heart.addEventListener('click',(e)=>{ 
+          e.stopPropagation(); 
+          const n = incrementLikes(item.id);
+          const hs = heart.querySelector('.heart-svg');
+          hs.classList.add('clicked');
+          setTimeout(() => hs.classList.remove('clicked'), 300);
+        });
+        
+        const frame=document.createElement('div'); frame.className='stroboscope-frame';
+        const top=document.createElement('div'); top.className='frame-top';
+        const icon=document.createElement('div'); icon.className='frame-icon'; const ii=document.createElement('img'); ii.src=generateCircleSVG(item.colors); ii.alt=item.name; icon.appendChild(ii);
+        const km=document.createElement('div'); km.className='frame-kaomoji'; km.textContent=item.kaomoji;
+        const nm=document.createElement('div'); nm.className='frame-name'; nm.textContent=item.ticker;
+        top.appendChild(icon); top.appendChild(km); top.appendChild(nm);
+        const ct=document.createElement('div'); ct.className='frame-contract'; ct.textContent=item.contract;
+        ct.addEventListener('click',async(e)=>{ e.stopPropagation(); try{await navigator.clipboard.writeText(item.contract);}catch(err){const t=document.createElement("textarea");t.value=item.contract;document.body.appendChild(t);t.select();document.execCommand("copy");document.body.removeChild(t);} ct.classList.add('copied'); setTimeout(()=>ct.classList.remove('copied'),2000); });
+        frame.appendChild(top); frame.appendChild(ct);
+        div.appendChild(circleDiv); div.appendChild(frame);
+        
+        circleDiv.addEventListener('click',(e)=>{ 
+          if (e.target.closest('.heart-overlay')) return;
+          e.stopPropagation(); 
+          window.location.href=`page${item.id}.html`; 
+        });
+        
+        return div;
+      } catch(e) {
+        console.error('Error creating item', item.id, e);
+        return document.createElement('div');
+      }
     }
     function renderStroboscopes(items){
-      const w=document.getElementById('galleryWrapper'); w.innerHTML='';
-      const isSearch=items.length<stroboscopes.length; const copies=3;
-      for(let c=0;c<copies;c++){ for(let i=0;i<items.length;i+=3){ const page=document.createElement('div'); page.className='gallery-page'; const grid=document.createElement('div'); grid.className='gallery-grid'; items.slice(i,i+3).forEach(it=>grid.appendChild(createStroboscopeItem(it,isSearch))); page.appendChild(grid); w.appendChild(page); } }
-      if(!isSearch) setupIntersectionObserver();
-      setTimeout(()=>{ w.scrollTop=0; refreshAllCaps(); },100);
+      try {
+        const w=document.getElementById('galleryWrapper'); w.innerHTML='';
+        const isSearch=items.length<stroboscopes.length; const copies=3;
+        for(let c=0;c<copies;c++){ for(let i=0;i<items.length;i+=3){ const page=document.createElement('div'); page.className='gallery-page'; const grid=document.createElement('div'); grid.className='gallery-grid'; items.slice(i,i+3).forEach(it=>grid.appendChild(createStroboscopeItem(it,isSearch))); page.appendChild(grid); w.appendChild(page); } }
+        if(!isSearch) setupIntersectionObserver();
+        setTimeout(()=>{ w.scrollTop=0; refreshAllCaps(); },100);
+      } catch(e) {
+        console.error('Render error:', e);
+      }
     }
     function setupIntersectionObserver(){ const o=new IntersectionObserver((es)=>{es.forEach(e=>{ if(e.isIntersecting)e.target.classList.add('visible'); else e.target.classList.remove('visible'); });},{threshold:0.3,root:document.getElementById('galleryWrapper')}); document.querySelectorAll('.stroboscope-item').forEach(i=>o.observe(i)); }
 
