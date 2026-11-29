@@ -46,7 +46,7 @@
     let isPaused = false, pausedLevel = 0;
     let song, amplitude, fft;
     let level = 0, lastLevel = 0;
-    let particles = [], lastBurstTime = 0, minBurstInterval = 250;
+    let particles = [], lastBurstTime = 0, minBurstInterval = 300;
     let isAudioStarted = false;
     let detachedCircles = [];
     let DETACH_LIFE = 300;
@@ -57,14 +57,12 @@
     let beatDecay = 0, pulseIntensity = 0;
     let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
     let breathPhase = 0;
-    let bassSpike = 0; // резкий скачок при бите для "отскока"
 
     function setup() {
       let cnv = createCanvas(windowWidth, windowHeight);
       cnv.style('position', 'fixed'); cnv.style('top', '0'); cnv.style('left', '0'); cnv.style('z-index', '1');
       rectMode(CENTER); noStroke();
-      // УВЕЛИЧЕНО: было 0.48, стало 0.53 (+10%) — круг теперь достигает края при басе
-      MAX_INIT_SIZE = min(width, height) * 0.53;
+      MAX_INIT_SIZE = min(width, height) * 0.48;
       MIN_SIZE = 8;
       initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
 
@@ -175,24 +173,20 @@
       for (let i = midEnd; i < bins; i++) highSum += spectrum[i] / 255;
       highEnergy = highSum / (bins - midEnd);
       
-      // УМЕНЬШЕНО сглаживание баса (0.6/0.4 вместо 0.7/0.3) — быстрее реагирует на удар
-      smoothBass = smoothBass * 0.6 + bassEnergy * 0.4;
+      smoothBass = smoothBass * 0.7 + bassEnergy * 0.3;
       smoothMid = smoothMid * 0.7 + midEnergy * 0.3;
       smoothHigh = smoothHigh * 0.7 + highEnergy * 0.3;
       
       const bassDelta = bassEnergy - prevBassEnergy;
-      // Детекция бита — резкий скачок баса
-      if (bassDelta > 0.05 && bassEnergy > 0.1) {
+      if (bassDelta > 0.06 && bassEnergy > 0.12) {
         beatDecay = 1.0;
-        bassSpike = bassEnergy * 1.5; // резкий "отскок" для дыхания
       }
       prevBassEnergy = bassEnergy;
-      beatDecay *= 0.88; // быстрее затухает
-      bassSpike *= 0.85; // плавное затухание отскока
+      beatDecay *= 0.92;
       
       const rawLevel = amplitude.getLevel();
       level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
-      pulseIntensity = pulseIntensity * 0.82 + beatDecay * 0.18;
+      pulseIntensity = pulseIntensity * 0.85 + beatDecay * 0.15;
     }
 
     function draw() {
@@ -207,31 +201,26 @@
         analyzeAudio();
         let now = millis();
         
-        // Частицы при сильном басе
-        if (smoothBass > 0.2 && now - lastBurstTime > minBurstInterval) {
+        if (smoothBass > 0.25 && now - lastBurstTime > minBurstInterval) {
           particles = [];
           createBurst(initSize, cols[initColIndex % cols.length], smoothBass);
           lastBurstTime = now;
         }
         
-        // ===== НОВАЯ ЛОГИКА ОТДЕЛЕНИЯ =====
-        // Базовый размер + басовая пульсация + отскок
-        const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
+        const currentMaxSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
         const halfHeight = height / 2;
         
-        // Отделяем при каждом басе, если кольцо достигает 90% края (было 95%)
-        if (currentMaxSize / 2 >= halfHeight * 0.90 && now - lastDetachTime > 300) {
+        if (currentMaxSize / 2 >= halfHeight * 0.95 && now - lastDetachTime > 400) {
           detachCircle({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
-        breathPhase += 0.025;
-        smoothBass = 0.15 + 0.12 * sin(breathPhase);
+        breathPhase += 0.02;
+        smoothBass = 0.15 + 0.1 * sin(breathPhase);
         smoothMid = 0.1 + 0.08 * sin(breathPhase * 1.3);
         smoothHigh = 0.05 + 0.05 * sin(breathPhase * 1.7);
         level = smoothBass;
         beatDecay = 0;
-        bassSpike = 0;
       }
 
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -246,8 +235,7 @@
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
-      // Скорость вращения зависит от баса + mid — более динамично
-      initAngle += angleStep * (0.11 + smoothBass * 0.4 + smoothMid * 0.3);
+      initAngle += angleStep * (0.11 + smoothMid * 0.3);
       if (initSize < MAX_INIT_SIZE * 0.88) {
         initSize /= 0.88;
         initColIndex = (initColIndex + cols.length - 1) % cols.length;
@@ -259,8 +247,7 @@
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
       
-      // УСИЛЕНА басовая пульсация + отскок для "дыхания"
-      let baseSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
+      let baseSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
       let angle = initAngle;
       let ringIndex = 0;
       const totalRings = 30;
@@ -270,24 +257,19 @@
         translate(width / 2, height / 2);
         rotate(angle);
         
-        // УСИЛЕНЫ частотные множители
         let freqMultiplier = 1;
         if (ringIndex < 10) {
-          // Внешние кольца — сильно реагируют на бас
-          freqMultiplier = 1 + smoothBass * 0.5 + bassSpike * 0.3;
+          freqMultiplier = 1 + smoothBass * 0.3;
         } else if (ringIndex < 20) {
-          // Средние — на mid
-          freqMultiplier = 1 + smoothMid * 0.4;
+          freqMultiplier = 1 + smoothMid * 0.3;
         } else {
-          // Внутренние — на высокие
-          freqMultiplier = 1 + smoothHigh * 0.5;
+          freqMultiplier = 1 + smoothHigh * 0.4;
         }
         
         let currentSize = baseSize * freqMultiplier;
         
-        // Свечение от высоких частот
-        if (smoothHigh > 0.12 && ringIndex > 20) {
-          drawingContext.shadowBlur = smoothHigh * 35;
+        if (smoothHigh > 0.15 && ringIndex > 20) {
+          drawingContext.shadowBlur = smoothHigh * 30;
           drawingContext.shadowColor = cols[colIndex % cols.length];
         } else {
           drawingContext.shadowBlur = 0;
@@ -321,7 +303,7 @@
 
     function detachCircle(circle) {
       let angle = random(TWO_PI);
-      let speed = random(1.5, 3.0); // чуть быстрее улетают
+      let speed = random(1.2, 2.5);
       detachedCircles.push({
         size: circle.size,
         color: circle.color,
@@ -340,7 +322,7 @@
         d.x += d.vx;
         d.y += d.vy;
         d.life--;
-        d.size *= 0.997;
+        d.size *= 0.998;
 
         let alpha = map(d.life, 0, d.maxLife * 0.4, 0, 255);
         alpha = min(alpha, 255);
@@ -353,17 +335,17 @@
     }
 
     function createBurst(size, color, intensity) {
-      let count = Math.floor(30 + intensity * 60);
+      let count = Math.floor(30 + intensity * 50);
       for (let i = 0; i < count; i++) particles.push(new Particle(width / 2, height / 2, color));
     }
 
     class Particle {
       constructor(x, y, col) {
         this.pos = createVector(x, y);
-        this.vel = p5.Vector.random2D().mult(random(4, 14));
+        this.vel = p5.Vector.random2D().mult(random(4, 12));
         this.acc = createVector(0, 0);
         this.lifespan = 60; this.maxLife = this.lifespan;
-        this.color = col; this.size = random(2, 6);
+        this.color = col; this.size = random(2, 5);
       }
       update() { this.vel.add(this.acc); this.pos.add(this.vel); this.lifespan--; }
       show() {
@@ -378,7 +360,7 @@
 
     function windowResized() { 
       resizeCanvas(windowWidth, windowHeight); 
-      MAX_INIT_SIZE = min(width, height) * 0.53;
+      MAX_INIT_SIZE = min(width, height) * 0.48;
     }
   </script>
 </body>
