@@ -1,366 +1,385 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Stroboscope - Prism</title>
-  <link rel="icon" type="image/png" sizes="16x16" href="favicon16x16.png">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/addons/p5.sound.min.js"></script>
-  <style>
-    body { margin: 0; padding: 0; overflow: hidden; background: #000; cursor: default; }
-    canvas { display: block; position: fixed; top: 0; left: 0; z-index: 1; }
-    .play-btn {
-      position: fixed; bottom: 30px; right: 30px; z-index: 1000;
-      background: #ffffff; color: #000000; border: 3px solid #000000;
-      border-radius: 12px; padding: 10px 28px;
-      font-family: 'Arial Black', sans-serif; font-size: 26px; font-weight: bold;
-      cursor: pointer; text-transform: uppercase; letter-spacing: 3px;
-      transition: all 0.3s; box-shadow: 0 0 15px rgba(255,255,255,0.3);
-    }
-    .play-btn:hover { transform: scale(1.1); box-shadow: 0 0 25px rgba(255,255,255,0.6); }
-    .play-btn.hidden { opacity: 0; pointer-events: none; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Stroboscope - Prism (Bass Focus)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Arial Black', Arial, sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #mainScreen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    cursor: pointer;
+  }
+
+  #mainCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  #playBtn {
+    position: fixed;
+    right: 30px;
+    bottom: 30px;
+    background: #FFD700;
+    color: #E60000;
+    font-family: 'Arial Black', Arial, sans-serif;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 12px 22px;
+    border: 4px solid #FFD700;
+    border-radius: 8px;
+    cursor: pointer;
+    z-index: 100;
+    letter-spacing: 2px;
+    text-shadow: 2px 2px 0 #000;
+    box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+    transition: transform 0.15s ease;
+  }
+  #playBtn:hover { transform: scale(1.08); }
+  #playBtn:active { transform: scale(0.95); }
+
+  #closeBtn {
+    position: fixed;
+    right: 20px;
+    top: 20px;
+    width: 48px;
+    height: 48px;
+    background: rgba(30, 30, 30, 0.7);
+    border: 2px solid rgba(100, 200, 220, 0.6);
+    border-radius: 50%;
+    color: #fff;
+    font-size: 24px;
+    font-weight: bold;
+    cursor: pointer;
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  #closeBtn:hover { background: rgba(60, 60, 60, 0.9); }
+
+  #fullscreenCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    background: #000;
+    cursor: pointer;
+  }
+</style>
 </head>
 <body>
-  <button class="play-btn" id="playBtn">PLAY</button>
 
-  <script>
-    let cols = ['#ffb901', '#d13e1b', '#9f124a', '#e591b2', '#47c9dd', '#ffffff', '#ffb901', '#d13e1b', '#9f124a', '#e591b2', '#47c9dd'];
-    let MAX_INIT_SIZE, MIN_SIZE;
-    let initSize, initAngle, initColIndex;
-    let isPaused = false;
-    let song, amplitude, fft;
-    let level = 0, lastLevel = 0;
-    let particles = [], lastBurstTime = 0, minBurstInterval = 250;
-    let isAudioStarted = false;
-    let detachedRings = [];
-    let floatingStars = [];
-    let lastDetachTime = 0;
-    const MAX_DETACHED = 6;
+<div id="mainScreen">
+  <canvas id="mainCanvas"></canvas>
+  <button id="playBtn">PLAY</button>
+</div>
 
-    let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
-    let prevBassEnergy = 0;
-    let beatDecay = 0, pulseIntensity = 0;
-    let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
-    let breathPhase = 0;
-    let bassSpike = 0;
+<button id="closeBtn">✕</button>
+<canvas id="fullscreenCanvas"></canvas>
 
-    function setup() {
-      let cnv = createCanvas(windowWidth, windowHeight);
-      cnv.style('position', 'fixed'); cnv.style('top', '0'); cnv.style('left', '0'); cnv.style('z-index', '1');
-      rectMode(CENTER); noStroke();
-      MAX_INIT_SIZE = min(width, height) * 0.53;
-      MIN_SIZE = 8;
-      initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
+<script>
+const COLORS = [
+  '#FFB300', '#C0392B', '#9B1B5C', '#E898B8', '#5BC8E0', '#FFFFFF',
+];
+const RING_COUNT = 12;
 
-      amplitude = new p5.Amplitude();
-      amplitude.smooth(0.8);
-      fft = new p5.FFT(0.8, 1024);
+let audioCtx = null;
+let masterGain = null;
+let oscillators = [];
+let isPlaying = false;
+let isPaused = false;
+let animFrameId = null;
 
-      song = loadSound('m2.mp3', () => {
-        amplitude.setInput(song);
-        fft.setInput(song);
-      }, (err) => { console.error('m2.mp3 error:', err); });
+const mainCanvas = document.getElementById('mainCanvas');
+const mainCtx = mainCanvas.getContext('2d');
+const fsCanvas = document.getElementById('fullscreenCanvas');
+const fsCtx = fsCanvas.getContext('2d');
 
-      document.getElementById('playBtn').addEventListener('click', (e) => {
-        e.stopPropagation();
-        startAudioAndFullscreen();
-      });
+function resizeCanvas(canvas) {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas(mainCanvas);
+resizeCanvas(fsCanvas);
+window.addEventListener('resize', () => {
+  resizeCanvas(mainCanvas);
+  resizeCanvas(fsCanvas);
+});
 
-      document.addEventListener('click', (e) => {
-        if (e.target.closest('.play-btn')) return;
-        if (!isAudioStarted) startAudioAndFullscreen();
-        else togglePause();
-      });
+// ===== ИСПРАВЛЕННАЯ ФУНКЦИЯ РИСОВАНИЯ =====
+function drawRings(ctx, w, h, time, outerRingPhase) {
+  const cx = w / 2;
+  const cy = h / 2;
+  // Базовый радиус — чтобы все кольца помещались даже при отделении
+  const maxR = Math.min(w, h) * 0.42;
+  const ringWidth = maxR / RING_COUNT;
 
-      document.addEventListener('keydown', (e) => {
-        if (e.code === 'Space') { e.preventDefault(); togglePause(); }
-        if (e.key === 'Escape') {
-          if (document.exitFullscreen) document.exitFullscreen();
-          window.location.href = 'index.html';
-        }
-      });
-    }
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
 
-    function startAudioAndFullscreen() {
-      if (!song || isAudioStarted) return;
-      userStartAudio().then(() => {
-        isAudioStarted = true;
-        song.loop();
-        lastBurstTime = millis();
-        document.getElementById('playBtn').classList.add('hidden');
-        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-      }).catch(() => {});
-    }
+  const pulse = 1 + Math.sin(time * 2) * 0.015;
 
-    function togglePause() {
-      if (!isAudioStarted) return;
-      isPaused = !isPaused;
-      if (isPaused) song.pause();
-      else { song.loop(); lastBurstTime = millis(); }
-    }
+  // 1) СНАЧАЛА рисуем отделяющееся внешнее кольцо (как бублик)
+  if (outerRingPhase > 0.01) {
+    const outerR = maxR + outerRingPhase * ringWidth * 1.5;
+    const alpha = Math.max(0.4, 1 - outerRingPhase * 0.4);
 
-    function analyzeAudio() {
-      if (!isAudioStarted || !fft) return;
-      const spectrum = fft.analyze();
-      const bins = spectrum.length;
-      let bassSum = 0;
-      const bassEnd = Math.floor(bins * 0.1);
-      for (let i = 0; i < bassEnd; i++) bassSum += spectrum[i] / 255;
-      bassEnergy = bassSum / bassEnd;
-      let midSum = 0;
-      const midStart = bassEnd;
-      const midEnd = Math.floor(bins * 0.4);
-      for (let i = midStart; i < midEnd; i++) midSum += spectrum[i] / 255;
-      midEnergy = midSum / (midEnd - midStart);
-      let highSum = 0;
-      for (let i = midEnd; i < bins; i++) highSum += spectrum[i] / 255;
-      highEnergy = highSum / (bins - midEnd);
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.arc(cx, cy, outerR - ringWidth * 0.9, 0, Math.PI * 2, true);
+    ctx.fillStyle = `rgba(255, 179, 0, ${alpha})`;
+    ctx.fill();
+  }
 
-      smoothBass = smoothBass * 0.6 + bassEnergy * 0.4;
-      smoothMid = smoothMid * 0.7 + midEnergy * 0.3;
-      smoothHigh = smoothHigh * 0.7 + highEnergy * 0.3;
+  // 2) Потом все остальные кольца — от большего к меньшему
+  for (let i = 0; i < RING_COUNT; i++) {
+    const t = i / RING_COUNT;
+    const baseR = maxR * (1 - t) * pulse;
+    const color = COLORS[i % COLORS.length];
 
-      const bassDelta = bassEnergy - prevBassEnergy;
-      if (bassDelta > 0.05 && bassEnergy > 0.1) {
-        beatDecay = 1.0;
-        bassSpike = bassEnergy * 1.5;
-      }
-      prevBassEnergy = bassEnergy;
-      beatDecay *= 0.88;
-      bassSpike *= 0.85;
-      const rawLevel = amplitude.getLevel();
-      level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
-      pulseIntensity = pulseIntensity * 0.82 + beatDecay * 0.18;
-    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
 
-    function draw() {
-      background(0);
+  // 3) Центр — маленькая чёрная точка
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(3, maxR * 0.015), 0, Math.PI * 2);
+  ctx.fillStyle = '#000';
+  ctx.fill();
+}
 
-      if (isPaused) {
-        drawCirclesStatic();
-        return;
-      }
+// ===== MAIN SCREEN =====
+let mainOuterPhase = 0;
+let mainTime = 0;
+let mainLastTs = 0;
+let mainFrameId = null;
 
-      if (isAudioStarted) {
-        analyzeAudio();
-        let now = millis();
+function animateMain(ts) {
+  if (!mainLastTs) mainLastTs = ts;
+  const dt = Math.min((ts - mainLastTs) / 1000, 0.05);
+  mainLastTs = ts;
+  mainTime += dt;
 
-        if (smoothBass > 0.2 && now - lastBurstTime > minBurstInterval) {
-          particles = [];
-          createBurst(initSize, cols[initColIndex % cols.length], smoothBass);
-          lastBurstTime = now;
-        }
+  // Медленное плавное отделение
+  mainOuterPhase = (Math.sin(mainTime * 0.25) + 1) / 2 * 0.7;
 
-        const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
-        const halfHeight = height / 2;
+  drawRings(mainCtx, mainCanvas.width, mainCanvas.height, mainTime, mainOuterPhase);
+  mainFrameId = requestAnimationFrame(animateMain);
+}
+mainFrameId = requestAnimationFrame(animateMain);
 
-        if (currentMaxSize / 2 >= halfHeight * 0.92 && now - lastDetachTime > 400 && detachedRings.length < MAX_DETACHED) {
-          detachRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
-          lastDetachTime = now;
-        }
-      } else {
-        breathPhase += 0.025;
-        smoothBass = 0.15 + 0.12 * sin(breathPhase);
-        smoothMid = 0.1 + 0.08 * sin(breathPhase * 1.3);
-        smoothHigh = 0.05 + 0.05 * sin(breathPhase * 1.7);
-        level = smoothBass;
-        beatDecay = 0;
-        bassSpike = 0;
-      }
+// ===== AUDIO =====
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.5;
+  masterGain.connect(audioCtx.destination);
+}
 
-      drawDetachedRings();
-      drawFloatingStars();
+function startBassSound() {
+  initAudio();
+  stopBassSound();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
 
-      for (let i = particles.length - 1; i >= 0; i--) {
-        particles[i].update();
-        particles[i].show();
-        if (particles[i].isDead()) particles.splice(i, 1);
-      }
+  const now = audioCtx.currentTime;
 
-      drawFrequencyRings();
+  const bass = audioCtx.createOscillator();
+  bass.type = 'sine';
+  bass.frequency.value = 55;
+  const bassGain = audioCtx.createGain();
+  bassGain.gain.setValueAtTime(0, now);
+  bassGain.gain.linearRampToValueAtTime(0.7, now + 0.1);
 
-      let count = sin(frameCount / 150);
-      let angleStep = PI / 20 * count;
-      initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
-      initAngle += angleStep * (0.11 + smoothBass * 0.4 + smoothMid * 0.3);
-      if (initSize < MAX_INIT_SIZE * 0.88) {
-        initSize /= 0.88;
-        initColIndex = (initColIndex + cols.length - 1) % cols.length;
-      }
-    }
+  const lfo = audioCtx.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.value = 2;
+  const lfoGain = audioCtx.createGain();
+  lfoGain.gain.value = 0.5;
+  lfo.connect(lfoGain);
+  lfoGain.connect(bassGain.gain);
 
-    function drawFrequencyRings() {
-      let count = sin(frameCount / 150);
-      let angleStep = PI / 20 * count;
-      let colIndex = initColIndex;
-      let baseSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
-      let angle = initAngle;
-      let ringIndex = 0;
-      while (baseSize > MIN_SIZE && ringIndex < 30) {
-        push();
-        translate(width / 2, height / 2);
-        rotate(angle);
-        let freqMultiplier = 1;
-        if (ringIndex < 10) freqMultiplier = 1 + smoothBass * 0.5 + bassSpike * 0.3;
-        else if (ringIndex < 20) freqMultiplier = 1 + smoothMid * 0.4;
-        else freqMultiplier = 1 + smoothHigh * 0.5;
-        let currentSize = baseSize * freqMultiplier;
-        if (smoothHigh > 0.12 && ringIndex > 20) {
-          drawingContext.shadowBlur = smoothHigh * 35;
-          drawingContext.shadowColor = cols[colIndex % cols.length];
-        } else drawingContext.shadowBlur = 0;
-        fill(cols[colIndex % cols.length]);
-        ellipse(0, 0, currentSize, currentSize);
-        pop();
-        drawingContext.shadowBlur = 0;
-        angle += angleStep * map(baseSize, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
-        baseSize *= 0.88;
-        colIndex++;
-        ringIndex++;
-      }
-    }
+  bass.connect(bassGain);
+  bassGain.connect(masterGain);
+  bass.start(now);
+  lfo.start(now);
 
-    function drawCirclesStatic() {
-      let angleStep = PI / 20;
-      let colIndex = initColIndex;
-      let size = initSize * 1.8;
-      let angle = initAngle;
-      while (size > MIN_SIZE) {
-        push();
-        translate(width / 2, height / 2);
-        rotate(angle);
-        fill(cols[colIndex % cols.length]);
-        ellipse(0, 0, size, size);
-        pop();
-        angle += angleStep * map(size, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
-        size *= 0.88;
-        colIndex++;
-      }
-    }
+  const sub = audioCtx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = 30;
+  const subGain = audioCtx.createGain();
+  subGain.gain.value = 0.4;
+  sub.connect(subGain);
+  subGain.connect(masterGain);
+  sub.start(now);
 
-    // ===== МЕДЛЕННОЕ ОТДЕЛЕНИЕ С УТОЛЩЕНИЕМ =====
-    function detachRing(ring) {
-      let outerRadius = ring.size / 2;
-      let nextRadius = outerRadius * 0.88;
-      let ringThickness = outerRadius - nextRadius;
-      
-      // Толщина × 2 при отделении
-      let detachThickness = ringThickness * 2;
-      let detachRadius = outerRadius;
+  const shimmer = audioCtx.createOscillator();
+  shimmer.type = 'triangle';
+  shimmer.frequency.value = 880;
+  const shimGain = audioCtx.createGain();
+  shimGain.gain.setValueAtTime(0, now);
+  shimGain.gain.linearRampToValueAtTime(0.08, now + 0.5);
 
-      // Случайное направление, но преимущественно в стороны
-      let angle = random(TWO_PI);
-      // ОЧЕНЬ медленная скорость
-      let speed = random(0.8, 1.5);
-      let drift = random(-0.3, 0.3);
+  const shimLfo = audioCtx.createOscillator();
+  shimLfo.type = 'sine';
+  shimLfo.frequency.value = 4;
+  const shimLfoGain = audioCtx.createGain();
+  shimLfoGain.gain.value = 0.06;
+  shimLfo.connect(shimLfoGain);
+  shimLfoGain.connect(shimGain.gain);
 
-      detachedRings.push({
-        radius: detachRadius,
-        thickness: detachThickness,
-        color: ring.color,
-        x: width / 2 + cos(angle) * (outerRadius + detachRadius * 0.3),
-        y: height / 2 + sin(angle) * (outerRadius + detachRadius * 0.3),
-        vx: cos(angle) * speed + drift,
-        vy: sin(angle) * speed + drift,
-        life: 1000, // очень долго живёт (~16 секунд)
-        maxLife: 1000,
-        alpha: 255
-      });
+  shimmer.connect(shimGain);
+  shimGain.connect(masterGain);
+  shimmer.start(now);
+  shimLfo.start(now);
 
-      for (let i = 0; i < 4; i++) {
-        let starAngle = random(TWO_PI);
-        let dist = random(20, 60);
-        floatingStars.push({
-          x: width / 2 + cos(angle) * outerRadius + cos(starAngle) * dist,
-          y: height / 2 + sin(angle) * outerRadius + sin(starAngle) * dist,
-          vx: cos(starAngle) * random(0.3, 0.8),
-          vy: sin(starAngle) * random(0.3, 0.8),
-          size: random(1, 3),
-          color: '#ffffff',
-          life: random(100, 200),
-          maxLife: 200,
-          twinkle: random(TWO_PI)
-        });
-      }
-    }
+  oscillators = [
+    { osc: bass, gain: bassGain },
+    { osc: lfo, gain: lfoGain },
+    { osc: sub, gain: subGain },
+    { osc: shimmer, gain: shimGain },
+    { osc: shimLfo, gain: shimLfoGain },
+  ];
+}
 
-    // ===== Очень медленное движение и плавное исчезновение =====
-    function drawDetachedRings() {
-      for (let i = detachedRings.length - 1; i >= 0; i--) {
-        let d = detachedRings[i];
-        d.x += d.vx;
-        d.y += d.vy;
-        d.life--;
+function stopBassSound() {
+  oscillators.forEach(o => {
+    try { o.osc.stop(); } catch(e) {}
+    try { o.osc.disconnect(); } catch(e) {}
+    try { o.gain.disconnect(); } catch(e) {}
+  });
+  oscillators = [];
+}
 
-        // Плавное затухание: последние 40% жизни
-        let lifeRatio = d.life / d.maxLife;
-        let alpha = lifeRatio > 0.4 ? 255 : map(lifeRatio, 0, 0.4, 0, 255);
-        alpha = constrain(alpha, 0, 255);
+function pauseAudio() {
+  if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+}
+function resumeAudio() {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
 
-        // Почти не уменьшается
-        d.radius *= 0.9999;
-        d.thickness *= 0.9999;
+// ===== FULLSCREEN =====
+let fsOuterPhase = 0;
+let fsTime = 0;
+let fsLastTs = 0;
 
-        push();
-        translate(d.x, d.y);
-        noFill();
-        strokeWeight(d.thickness);
-        stroke(red(d.color), green(d.color), blue(d.color), alpha);
-        ellipse(0, 0, d.radius * 2, d.radius * 2);
-        pop();
+function animateFullscreen(ts) {
+  if (!fsLastTs) fsLastTs = ts;
+  const dt = Math.min((ts - fsLastTs) / 1000, 0.05);
+  fsLastTs = ts;
 
-        let offscreen = (d.x < -200 || d.x > width + 200 || d.y < -200 || d.y > height + 200);
-        if (d.life <= 0 || offscreen) detachedRings.splice(i, 1);
-      }
-    }
+  if (!isPaused) {
+    fsTime += dt;
+    fsOuterPhase = (Math.sin(fsTime * 0.25) + 1) / 2 * 0.7;
+  }
 
-    function drawFloatingStars() {
-      for (let i = floatingStars.length - 1; i >= 0; i--) {
-        let s = floatingStars[i];
-        s.x += s.vx;
-        s.y += s.vy;
-        s.life--;
-        s.twinkle += 0.12;
-        let alpha = map(s.life, 0, s.maxLife * 0.3, 0, 255);
-        alpha = constrain(alpha, 0, 255);
-        let twinkleAlpha = alpha * (0.5 + 0.5 * sin(s.twinkle));
-        noStroke();
-        fill(red(s.color), green(s.color), blue(s.color), twinkleAlpha);
-        ellipse(s.x, s.y, s.size, s.size);
-        if (s.life <= 0) floatingStars.splice(i, 1);
-      }
-    }
+  drawRings(fsCtx, fsCanvas.width, fsCanvas.height, fsTime, fsOuterPhase);
+  animFrameId = requestAnimationFrame(animateFullscreen);
+}
 
-    function createBurst(size, color, intensity) {
-      let count = Math.floor(30 + intensity * 60);
-      for (let i = 0; i < count; i++) particles.push(new Particle(width / 2, height / 2, color));
-    }
+// ===== INTERACTIONS =====
+const mainScreen = document.getElementById('mainScreen');
+const playBtn = document.getElementById('playBtn');
+const closeBtn = document.getElementById('closeBtn');
 
-    class Particle {
-      constructor(x, y, col) {
-        this.pos = createVector(x, y);
-        this.vel = p5.Vector.random2D().mult(random(4, 14));
-        this.acc = createVector(0, 0);
-        this.lifespan = 60; this.maxLife = this.lifespan;
-        this.color = col; this.size = random(2, 6);
-      }
-      update() { this.vel.add(this.acc); this.pos.add(this.vel); this.lifespan--; }
-      show() {
-        let alpha = map(this.lifespan, 0, this.maxLife, 0, 255);
-        if (this.lifespan < 15) alpha *= sin(frameCount * 0.2 + this.lifespan) * 0.5 + 0.5;
-        noStroke();
-        fill(red(this.color), green(this.color), blue(this.color), alpha);
-        ellipse(this.pos.x, this.pos.y, this.size);
-      }
-      isDead() { return this.lifespan < 0; }
-    }
+function enterFullscreenMode(withSound) {
+  mainScreen.style.display = 'none';
+  fsCanvas.style.display = 'block';
+  closeBtn.style.display = 'flex';
 
-    function windowResized() {
-      resizeCanvas(windowWidth, windowHeight);
-      MAX_INIT_SIZE = min(width, height) * 0.53;
-    }
-  </script>
+  isPlaying = true;
+  isPaused = false;
+  fsTime = 0;
+  fsLastTs = 0;
+
+  if (withSound) startBassSound();
+
+  const el = document.documentElement;
+  if (el.requestFullscreen) el.requestFullscreen().catch(()=>{});
+  else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  animFrameId = requestAnimationFrame(animateFullscreen);
+}
+
+function exitFullscreenMode() {
+  mainScreen.style.display = 'flex';
+  fsCanvas.style.display = 'none';
+  closeBtn.style.display = 'none';
+
+  isPlaying = false;
+  isPaused = false;
+  stopBassSound();
+
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+
+  if (document.exitFullscreen) document.exitFullscreen().catch(()=>{});
+  else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+}
+
+function togglePause() {
+  if (!isPlaying) return;
+  isPaused = !isPaused;
+  if (isPaused) {
+    pauseAudio();
+  } else {
+    resumeAudio();
+    fsLastTs = 0;
+  }
+}
+
+playBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  enterFullscreenMode(true);
+});
+
+mainScreen.addEventListener('click', (e) => {
+  if (e.target === playBtn) return;
+  // Лёгкий импульс при тапе по главному экрану
+  mainOuterPhase = Math.min(1, mainOuterPhase + 0.3);
+});
+
+fsCanvas.addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePause();
+});
+
+closeBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  exitFullscreenMode();
+});
+
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (e) => {
+  const now = Date.now();
+  if (now - lastTouchEnd <= 300) e.preventDefault();
+  lastTouchEnd = now;
+}, false);
+</script>
 </body>
 </html>
