@@ -50,7 +50,7 @@
     let isAudioStarted = false;
     let detachedRings = [];
     let floatingStars = [];
-    let DETACH_LIFE = 500;
+    let DETACH_LIFE = 300;
     let lastDetachTime = 0;
     
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
@@ -213,7 +213,6 @@
         const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
         
-        // Отделяем ОДНО кольцо при достижении края
         if (currentMaxSize / 2 >= halfHeight * 0.90 && now - lastDetachTime > 300) {
           detachSingleRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
@@ -228,19 +227,20 @@
         bassSpike = 0;
       }
 
-      // Рисуем отделившиеся кольца (на заднем плане)
+      // 1. Сначала рисуем отделившиеся кольца (НА ЗАДНЕМ ПЛАНЕ)
       drawDetachedRings();
       
-      // Рисуем звёзды
+      // 2. Потом звёзды
       drawFloatingStars();
 
+      // 3. Частицы
       for (let i = particles.length - 1; i >= 0; i--) {
         particles[i].update();
         particles[i].show();
         if (particles[i].isDead()) particles.splice(i, 1);
       }
       
-      // Главный стобоскоп
+      // 4. Главный стобоскоп (ПОВЕРХ ВСЕГО)
       drawFrequencyRings();
 
       let count = sin(frameCount / 150);
@@ -318,17 +318,18 @@
       }
     }
 
-    // ===== НОВАЯ ФУНКЦИЯ: отделяем ОДНО кольцо (как на референсе) =====
+    // ===== ИСПРАВЛЕННАЯ ФУНКЦИЯ: маленькое тонкое кольцо =====
     function detachSingleRing(ring) {
-      // Направление — случайное, но преимущественно в стороны (не вверх/вниз)
       let angle = random(TWO_PI);
-      let speed = random(3, 7); // быстрее улетает
+      let speed = random(4, 8); // быстрее улетает
       
-      // Размер кольца = размер внешнего кольца стобоскопа
-      let size = ring.size;
+      // РАЗМЕР: только 20-40% от размера стобоскопа (не весь!)
+      let sizeMultiplier = random(0.2, 0.4);
+      let size = ring.size * sizeMultiplier;
       
-      // Толщина кольца ~12% от размера (как в стобоскопе)
-      let thickness = size * 0.12;
+      // ТОЛЩИНА: тонкое кольцо 8-15% от размера
+      let thicknessRatio = random(0.08, 0.15);
+      let thickness = size * thicknessRatio;
       let radius = size / 2;
       
       detachedRings.push({
@@ -340,32 +341,32 @@
         vx: cos(angle) * speed,
         vy: sin(angle) * speed,
         rotation: random(TWO_PI),
-        rotationSpeed: random(-0.02, 0.02),
+        rotationSpeed: random(-0.05, 0.05),
         life: DETACH_LIFE,
         maxLife: DETACH_LIFE,
         alpha: 255
       });
       
-      // Создаём звёзды/частицы вокруг
-      for (let i = 0; i < 15; i++) {
+      // Меньше звёзд
+      for (let i = 0; i < 8; i++) {
         let starAngle = random(TWO_PI);
-        let dist = random(50, 200);
+        let dist = random(30, 100);
         floatingStars.push({
           x: width / 2 + cos(starAngle) * dist,
           y: height / 2 + sin(starAngle) * dist,
-          vx: cos(starAngle) * random(1, 3),
-          vy: sin(starAngle) * random(1, 3),
-          size: random(2, 6),
+          vx: cos(starAngle) * random(1, 2),
+          vy: sin(starAngle) * random(1, 2),
+          size: random(1, 4),
           color: random() > 0.5 ? '#ffffff' : cols[floor(random(cols.length))],
-          life: random(100, 200),
-          maxLife: 200,
+          life: random(80, 150),
+          maxLife: 150,
           twinkle: random(TWO_PI),
-          isSparkle: random() > 0.7
+          isSparkle: random() > 0.8
         });
       }
     }
 
-    // ===== Рисуем кольца как толстые линии (stroke) =====
+    // ===== Рисуем маленькие кольца =====
     function drawDetachedRings() {
       for (let i = detachedRings.length - 1; i >= 0; i--) {
         let d = detachedRings[i];
@@ -374,19 +375,18 @@
         d.life--;
         d.rotation += d.rotationSpeed;
         
-        // Плавное затухание
-        d.alpha = map(d.life, 0, d.maxLife * 0.3, 0, 255);
-        d.alpha = constrain(d.alpha, 0, 255);
+        // Быстрое затухание
+        d.alpha = map(d.life, 0, d.maxLife * 0.5, 0, 200);
+        d.alpha = constrain(d.alpha, 0, 200);
         
-        // Кольцо медленно уменьшается
-        d.radius *= 0.999;
-        d.thickness *= 0.999;
+        // Кольцо быстро уменьшается
+        d.radius *= 0.995;
+        d.thickness *= 0.995;
         
         push();
         translate(d.x, d.y);
         rotate(d.rotation);
         
-        // Рисуем кольцо через stroke — прозрачное внутри
         noFill();
         strokeWeight(d.thickness);
         stroke(red(d.color), green(d.color), blue(d.color), d.alpha);
@@ -394,7 +394,7 @@
         
         pop();
         
-        if (d.life <= 0) detachedRings.splice(i, 1);
+        if (d.life <= 0 || d.radius < 5) detachedRings.splice(i, 1);
       }
     }
 
