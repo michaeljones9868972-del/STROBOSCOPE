@@ -12,13 +12,13 @@
     canvas { display: block; position: fixed; top: 0; left: 0; z-index: 1; }
     .play-btn {
       position: fixed; bottom: 30px; right: 30px; z-index: 1000;
-      background: #ff0000; color: #fff; border: 3px solid #ffff00;
-      border-radius: 8px; padding: 12px 24px;
-      font-family: 'Arial Black', sans-serif; font-size: 24px; font-weight: bold;
-      cursor: pointer; text-transform: uppercase; letter-spacing: 2px;
-      transition: all 0.3s; box-shadow: 0 0 20px rgba(255,0,0,0.5);
+      background: #ffffff; color: #000000; border: 3px solid #000000;
+      border-radius: 12px; padding: 10px 28px;
+      font-family: 'Arial Black', sans-serif; font-size: 26px; font-weight: bold;
+      cursor: pointer; text-transform: uppercase; letter-spacing: 3px;
+      transition: all 0.3s; box-shadow: 0 0 15px rgba(255,255,255,0.3);
     }
-    .play-btn:hover { transform: scale(1.1); box-shadow: 0 0 30px rgba(255,0,0,0.8); }
+    .play-btn:hover { transform: scale(1.1); box-shadow: 0 0 25px rgba(255,255,255,0.6); }
     .play-btn.hidden { opacity: 0; pointer-events: none; }
   </style>
 </head>
@@ -34,10 +34,10 @@
     let level = 0, lastLevel = 0;
     let particles = [], lastBurstTime = 0, minBurstInterval = 250;
     let isAudioStarted = false;
-    let expandingRings = []; // расширяющиеся кольца
+    let detachedRings = [];
     let floatingStars = [];
     let lastDetachTime = 0;
-    const MAX_EXPANDING = 5;
+    const MAX_DETACHED = 6;
 
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
     let prevBassEnergy = 0;
@@ -156,9 +156,8 @@
         const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
 
-        // Создаём расширяющееся кольцо при достижении края
-        if (currentMaxSize / 2 >= halfHeight * 0.92 && now - lastDetachTime > 400 && expandingRings.length < MAX_EXPANDING) {
-          createExpandingRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+        if (currentMaxSize / 2 >= halfHeight * 0.92 && now - lastDetachTime > 400 && detachedRings.length < MAX_DETACHED) {
+          detachRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
@@ -171,8 +170,7 @@
         bassSpike = 0;
       }
 
-      // Рисуем расширяющиеся кольца (на заднем плане)
-      drawExpandingRings();
+      drawDetachedRings();
       drawFloatingStars();
 
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -242,29 +240,45 @@
       }
     }
 
-    // ===== НОВАЯ ФУНКЦИЯ: расширяющееся кольцо как на референсе Envato =====
-    function createExpandingRing(ring) {
-      expandingRings.push({
-        radius: ring.size / 2, // начальный радиус = размер внешнего кольца
-        maxRadius: ring.size * 2.5, // максимальный радиус (расширяется)
-        thickness: ring.size * 0.06, // тонкое кольцо
+    // ===== МЕДЛЕННОЕ ОТДЕЛЕНИЕ С УТОЛЩЕНИЕМ =====
+    function detachRing(ring) {
+      let outerRadius = ring.size / 2;
+      let nextRadius = outerRadius * 0.88;
+      let ringThickness = outerRadius - nextRadius;
+      
+      // Толщина × 2 при отделении
+      let detachThickness = ringThickness * 2;
+      let detachRadius = outerRadius;
+
+      // Случайное направление, но преимущественно в стороны
+      let angle = random(TWO_PI);
+      // ОЧЕНЬ медленная скорость
+      let speed = random(0.8, 1.5);
+      let drift = random(-0.3, 0.3);
+
+      detachedRings.push({
+        radius: detachRadius,
+        thickness: detachThickness,
         color: ring.color,
-        alpha: 255,
-        life: 1.0, // 1.0 = начало, 0.0 = конец
-        expansionSpeed: 0.015 // медленное расширение
+        x: width / 2 + cos(angle) * (outerRadius + detachRadius * 0.3),
+        y: height / 2 + sin(angle) * (outerRadius + detachRadius * 0.3),
+        vx: cos(angle) * speed + drift,
+        vy: sin(angle) * speed + drift,
+        life: 1000, // очень долго живёт (~16 секунд)
+        maxLife: 1000,
+        alpha: 255
       });
 
-      // Звёзды при создании
-      for (let i = 0; i < 8; i++) {
-        let angle = random(TWO_PI);
-        let dist = random(50, 150);
+      for (let i = 0; i < 4; i++) {
+        let starAngle = random(TWO_PI);
+        let dist = random(20, 60);
         floatingStars.push({
-          x: width / 2 + cos(angle) * dist,
-          y: height / 2 + sin(angle) * dist,
-          vx: cos(angle) * random(0.5, 1.5),
-          vy: sin(angle) * random(0.5, 1.5),
-          size: random(2, 5),
-          color: random() > 0.5 ? '#ffffff' : cols[floor(random(cols.length))],
+          x: width / 2 + cos(angle) * outerRadius + cos(starAngle) * dist,
+          y: height / 2 + sin(angle) * outerRadius + sin(starAngle) * dist,
+          vx: cos(starAngle) * random(0.3, 0.8),
+          vy: sin(starAngle) * random(0.3, 0.8),
+          size: random(1, 3),
+          color: '#ffffff',
           life: random(100, 200),
           maxLife: 200,
           twinkle: random(TWO_PI)
@@ -272,30 +286,33 @@
       }
     }
 
-    function drawExpandingRings() {
-      for (let i = expandingRings.length - 1; i >= 0; i--) {
-        let ring = expandingRings[i];
-        
-        // Плавно расширяем
-        ring.radius += (ring.maxRadius - ring.radius) * ring.expansionSpeed;
-        ring.life -= 0.008; // очень медленное затухание (~2 секунды)
-        ring.alpha = ring.life * 255;
-        ring.thickness *= 0.998; // медленно истончается
-        
-        if (ring.life <= 0) {
-          expandingRings.splice(i, 1);
-          continue;
-        }
-        
+    // ===== Очень медленное движение и плавное исчезновение =====
+    function drawDetachedRings() {
+      for (let i = detachedRings.length - 1; i >= 0; i--) {
+        let d = detachedRings[i];
+        d.x += d.vx;
+        d.y += d.vy;
+        d.life--;
+
+        // Плавное затухание: последние 40% жизни
+        let lifeRatio = d.life / d.maxLife;
+        let alpha = lifeRatio > 0.4 ? 255 : map(lifeRatio, 0, 0.4, 0, 255);
+        alpha = constrain(alpha, 0, 255);
+
+        // Почти не уменьшается
+        d.radius *= 0.9999;
+        d.thickness *= 0.9999;
+
         push();
-        translate(width / 2, height / 2);
-        
+        translate(d.x, d.y);
         noFill();
-        strokeWeight(ring.thickness);
-        stroke(red(ring.color), green(ring.color), blue(ring.color), ring.alpha);
-        ellipse(0, 0, ring.radius * 2, ring.radius * 2);
-        
+        strokeWeight(d.thickness);
+        stroke(red(d.color), green(d.color), blue(d.color), alpha);
+        ellipse(0, 0, d.radius * 2, d.radius * 2);
         pop();
+
+        let offscreen = (d.x < -200 || d.x > width + 200 || d.y < -200 || d.y > height + 200);
+        if (d.life <= 0 || offscreen) detachedRings.splice(i, 1);
       }
     }
 
