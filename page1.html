@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Stroboscope - Neon (Wave Distortion)</title>
+  <title>Stroboscope - Neon (Psychedelic Max)</title>
   <link rel="icon" type="image/png" sizes="16x16" href="favicon16x16.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/addons/p5.sound.min.js"></script>
@@ -58,10 +58,13 @@
     let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
     let breathPhase = 0;
     
-    // ===== НОВЫЕ ПЕРЕМЕННЫЕ ДЛЯ ВОЛН =====
-    let shockwaves = []; // ударные волны от битов
-    let waveOffset = 0; // смещение волн
-    let flickerIntensity = 0; // мерцание от высоких частот
+    // ===== МАКСИМАЛЬНЫЕ ЭФФЕКТЫ =====
+    let shockwaves = [];
+    let waveOffset = 0;
+    let flickerIntensity = 0;
+    let cameraShake = 0; // тряска камеры от баса
+    let glowIntensity = 0; // свечение от mid
+    let autoPattern = 0; // автоматический паттерн без музыки
 
     function setup() {
       let cnv = createCanvas(windowWidth, windowHeight);
@@ -186,7 +189,7 @@
       const bassDelta = bassEnergy - prevBassEnergy;
       if (bassDelta > 0.06 && bassEnergy > 0.12) {
         beatDecay = 1.0;
-        // Создаём ударную волну при бите
+        cameraShake = bassEnergy * 30; // тряска камеры
         shockwaves.push({
           radius: 0,
           maxRadius: max(width, height) * 0.8,
@@ -197,8 +200,8 @@
       prevBassEnergy = bassEnergy;
       beatDecay *= 0.92;
       
-      // Мерцание от высоких частот
       flickerIntensity = highEnergy * 0.8;
+      glowIntensity = smoothMid * 50; // свечение от mid
       
       const rawLevel = amplitude.getLevel();
       level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
@@ -206,10 +209,16 @@
     }
 
     function draw() {
-      // Trail effect — не очищаем полностью
+      // Сильный trail effect
       noStroke();
-      fill(0, 30); // полупрозрачный чёрный для следа
+      fill(0, 20);
       rect(width/2, height/2, width, height);
+      
+      // Camera shake от баса
+      if (cameraShake > 0.5) {
+        translate(random(-cameraShake, cameraShake), random(-cameraShake, cameraShake));
+        cameraShake *= 0.9;
+      }
       
       if (isPaused) {
         drawCirclesStatic(pausedLevel);
@@ -234,22 +243,23 @@
         }
       } else {
         breathPhase += 0.02;
+        autoPattern += 0.01;
         smoothBass = 0.15 + 0.1 * sin(breathPhase);
         smoothMid = 0.1 + 0.08 * sin(breathPhase * 1.3);
         smoothHigh = 0.05 + 0.05 * sin(breathPhase * 1.7);
         level = smoothBass;
         beatDecay = 0;
         flickerIntensity = 0;
+        glowIntensity = 20; // лёгкое свечение без музыки
+        cameraShake = 0;
       }
 
-      // Обновление ударных волн
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         shockwaves[i].radius += 15;
         shockwaves[i].alpha -= 5;
         if (shockwaves[i].alpha <= 0) shockwaves.splice(i, 1);
       }
       
-      // Рисуем ударные волны
       for (let sw of shockwaves) {
         noFill();
         stroke(red(sw.color), green(sw.color), blue(sw.color), sw.alpha);
@@ -264,13 +274,13 @@
         if (particles[i].isDead()) particles.splice(i, 1);
       }
       
-      drawWaveRings();
+      drawPsychedelicRings();
       drawDetached();
 
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
-      initAngle += angleStep * 0.11;
+      initAngle += angleStep * (0.11 + smoothMid * 0.3);
       waveOffset += 0.05 + smoothMid * 0.2;
       if (initSize < MAX_INIT_SIZE * 0.88) {
         initSize /= 0.88;
@@ -278,8 +288,8 @@
       }
     }
 
-    // ===== НОВАЯ ФУНКЦИЯ: волновые кольца =====
-    function drawWaveRings() {
+    // ===== ПСИХОДЕЛИЧЕСКИЕ КОЛЬЦА =====
+    function drawPsychedelicRings() {
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
@@ -292,14 +302,20 @@
         translate(width / 2, height / 2);
         rotate(angle);
         
-        // Волновая деформация от средних частот
-        let waveAmp = smoothMid * 20; // амплитуда волны
-        let waveFreq = 8 + ringIndex * 0.5; // частота волны
-        
-        // Рисуем кольцо как набор точек с волновой деформацией
         let color = cols[colIndex % cols.length];
-        fill(red(color), green(color), blue(color));
         
+        // GLOW эффект — рисуем кольцо несколько раз с разным blur
+        let glowAmount = glowIntensity * (1 - ringIndex / 30);
+        if (glowAmount > 5) {
+          drawingContext.shadowBlur = glowAmount;
+          drawingContext.shadowColor = color;
+        }
+        
+        // Волновая деформация
+        let waveAmp = smoothMid * 15;
+        let waveFreq = 8 + ringIndex * 0.5;
+        
+        fill(red(color), green(color), blue(color));
         beginShape();
         for (let a = 0; a < TWO_PI; a += 0.1) {
           let wave = sin(a * waveFreq + waveOffset) * waveAmp;
@@ -311,7 +327,18 @@
         endShape(CLOSE);
         pop();
         
-        // Мерцание от высоких частот (случайная прозрачность)
+        drawingContext.shadowBlur = 0;
+        
+        // Хроматическая аберрация при сильном басе
+        if (smoothBass > 0.3 && ringIndex < 10) {
+          let offset = smoothBass * 5;
+          fill(255, 0, 0, 50);
+          ellipse(offset, 0, size, size);
+          fill(0, 255, 255, 50);
+          ellipse(-offset, 0, size, size);
+        }
+        
+        // Мерцание от высоких частот
         if (flickerIntensity > 0.2 && random() < flickerIntensity * 0.3) {
           fill(255, flickerIntensity * 100);
           ellipse(0, 0, size * 1.1, size * 1.1);
