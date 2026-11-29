@@ -46,10 +46,11 @@
     let isPaused = false, pausedLevel = 0;
     let song, amplitude, fft;
     let level = 0, lastLevel = 0;
-    let particles = [], lastBurstTime = 0, minBurstInterval = 300;
+    let particles = [], lastBurstTime = 0, minBurstInterval = 250;
     let isAudioStarted = false;
-    let detachedCircles = [];
-    let DETACH_LIFE = 300;
+    let shockwaves = []; // ударные волны вместо отделившихся колец
+    let floatingStars = [];
+    let DETACH_LIFE = 200;
     let lastDetachTime = 0;
     
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
@@ -57,12 +58,13 @@
     let beatDecay = 0, pulseIntensity = 0;
     let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
     let breathPhase = 0;
+    let bassSpike = 0;
 
     function setup() {
       let cnv = createCanvas(windowWidth, windowHeight);
       cnv.style('position', 'fixed'); cnv.style('top', '0'); cnv.style('left', '0'); cnv.style('z-index', '1');
       rectMode(CENTER); noStroke();
-      MAX_INIT_SIZE = min(width, height) * 0.48;
+      MAX_INIT_SIZE = min(width, height) * 0.53;
       MIN_SIZE = 8;
       initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
 
@@ -144,7 +146,6 @@
         updateSoundIcon(false);
         showButtons();
         particles = [];
-        detachedCircles = [];
       } else {
         song.loop();
         updateSoundIcon(true);
@@ -173,27 +174,29 @@
       for (let i = midEnd; i < bins; i++) highSum += spectrum[i] / 255;
       highEnergy = highSum / (bins - midEnd);
       
-      smoothBass = smoothBass * 0.7 + bassEnergy * 0.3;
+      smoothBass = smoothBass * 0.6 + bassEnergy * 0.4;
       smoothMid = smoothMid * 0.7 + midEnergy * 0.3;
       smoothHigh = smoothHigh * 0.7 + highEnergy * 0.3;
       
       const bassDelta = bassEnergy - prevBassEnergy;
-      if (bassDelta > 0.06 && bassEnergy > 0.12) {
+      if (bassDelta > 0.05 && bassEnergy > 0.1) {
         beatDecay = 1.0;
+        bassSpike = bassEnergy * 1.5;
       }
       prevBassEnergy = bassEnergy;
-      beatDecay *= 0.92;
+      beatDecay *= 0.88;
+      bassSpike *= 0.85;
       
       const rawLevel = amplitude.getLevel();
       level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
-      pulseIntensity = pulseIntensity * 0.85 + beatDecay * 0.15;
+      pulseIntensity = pulseIntensity * 0.82 + beatDecay * 0.18;
     }
 
     function draw() {
       background(0);
       
       if (isPaused) {
-        drawCirclesStatic(pausedLevel);
+        drawCirclesPaused();
         return;
       }
       
@@ -201,41 +204,50 @@
         analyzeAudio();
         let now = millis();
         
-        if (smoothBass > 0.25 && now - lastBurstTime > minBurstInterval) {
+        if (smoothBass > 0.2 && now - lastBurstTime > minBurstInterval) {
           particles = [];
           createBurst(initSize, cols[initColIndex % cols.length], smoothBass);
           lastBurstTime = now;
         }
         
-        const currentMaxSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
+        const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
         
-        if (currentMaxSize / 2 >= halfHeight * 0.95 && now - lastDetachTime > 400) {
-          detachCircle({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+        // Создаём shockwave при достижении края
+        if (currentMaxSize / 2 >= halfHeight * 0.90 && now - lastDetachTime > 300) {
+          createShockwave({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
-        breathPhase += 0.02;
-        smoothBass = 0.15 + 0.1 * sin(breathPhase);
+        breathPhase += 0.025;
+        smoothBass = 0.15 + 0.12 * sin(breathPhase);
         smoothMid = 0.1 + 0.08 * sin(breathPhase * 1.3);
         smoothHigh = 0.05 + 0.05 * sin(breathPhase * 1.7);
         level = smoothBass;
         beatDecay = 0;
+        bassSpike = 0;
       }
 
+      // 1. Рисуем shockwaves (на заднем плане)
+      drawShockwaves();
+      
+      // 2. Звёзды
+      drawFloatingStars();
+
+      // 3. Частицы
       for (let i = particles.length - 1; i >= 0; i--) {
         particles[i].update();
         particles[i].show();
         if (particles[i].isDead()) particles.splice(i, 1);
       }
       
+      // 4. Главный стобоскоп (поверх всего)
       drawFrequencyRings();
-      drawDetached();
 
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
-      initAngle += angleStep * (0.11 + smoothMid * 0.3);
+      initAngle += angleStep * (0.11 + smoothBass * 0.4 + smoothMid * 0.3);
       if (initSize < MAX_INIT_SIZE * 0.88) {
         initSize /= 0.88;
         initColIndex = (initColIndex + cols.length - 1) % cols.length;
@@ -247,7 +259,7 @@
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
       
-      let baseSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
+      let baseSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
       let angle = initAngle;
       let ringIndex = 0;
       const totalRings = 30;
@@ -259,17 +271,17 @@
         
         let freqMultiplier = 1;
         if (ringIndex < 10) {
-          freqMultiplier = 1 + smoothBass * 0.3;
+          freqMultiplier = 1 + smoothBass * 0.5 + bassSpike * 0.3;
         } else if (ringIndex < 20) {
-          freqMultiplier = 1 + smoothMid * 0.3;
+          freqMultiplier = 1 + smoothMid * 0.4;
         } else {
-          freqMultiplier = 1 + smoothHigh * 0.4;
+          freqMultiplier = 1 + smoothHigh * 0.5;
         }
         
         let currentSize = baseSize * freqMultiplier;
         
-        if (smoothHigh > 0.15 && ringIndex > 20) {
-          drawingContext.shadowBlur = smoothHigh * 30;
+        if (smoothHigh > 0.12 && ringIndex > 20) {
+          drawingContext.shadowBlur = smoothHigh * 35;
           drawingContext.shadowColor = cols[colIndex % cols.length];
         } else {
           drawingContext.shadowBlur = 0;
@@ -288,64 +300,123 @@
       }
     }
 
-    function drawCirclesStatic(currentLevel) {
+    function drawCirclesPaused() {
       let angleStep = PI / 20;
       let colIndex = initColIndex;
-      let size = initSize * map(currentLevel, 0, 0.5, 1, 1.3);
+      let size = initSize * 1.8;
       let angle = initAngle;
+      
       while (size > MIN_SIZE) {
-        push(); translate(width / 2, height / 2); rotate(angle);
-        fill(cols[colIndex % cols.length]); ellipse(0, 0, size, size); pop();
+        push();
+        translate(width / 2, height / 2);
+        rotate(angle);
+        fill(cols[colIndex % cols.length]);
+        ellipse(0, 0, size, size);
+        pop();
         angle += angleStep * map(size, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
-        size *= 0.88; colIndex++;
+        size *= 0.88;
+        colIndex++;
       }
     }
 
-    function detachCircle(circle) {
-      let angle = random(TWO_PI);
-      let speed = random(1.2, 2.5);
-      detachedCircles.push({
-        size: circle.size,
-        color: circle.color,
-        x: width / 2,
-        y: height / 2,
-        vx: cos(angle) * speed,
-        vy: sin(angle) * speed,
-        life: DETACH_LIFE,
-        maxLife: DETACH_LIFE
+    // ===== SHOCKWAVE: расширяющееся кольцо которое быстро исчезает =====
+    function createShockwave(ring) {
+      shockwaves.push({
+        radius: ring.size / 2, // начальный радиус = размер внешнего кольца
+        maxRadius: ring.size * 1.5, // максимальный радиус
+        thickness: ring.size * 0.08, // тонкое кольцо
+        color: ring.color,
+        alpha: 200,
+        life: 1.0 // 1.0 = начало, 0.0 = конец
       });
+      
+      // Несколько звёзд
+      for (let i = 0; i < 10; i++) {
+        let angle = random(TWO_PI);
+        let dist = random(50, 150);
+        floatingStars.push({
+          x: width / 2 + cos(angle) * dist,
+          y: height / 2 + sin(angle) * dist,
+          vx: cos(angle) * random(1, 2),
+          vy: sin(angle) * random(1, 2),
+          size: random(1, 3),
+          color: random() > 0.5 ? '#ffffff' : cols[floor(random(cols.length))],
+          life: random(60, 120),
+          maxLife: 120,
+          twinkle: random(TWO_PI),
+          isSparkle: random() > 0.8
+        });
+      }
     }
 
-    function drawDetached() {
-      for (let i = detachedCircles.length - 1; i >= 0; i--) {
-        let d = detachedCircles[i];
-        d.x += d.vx;
-        d.y += d.vy;
-        d.life--;
-        d.size *= 0.998;
+    function drawShockwaves() {
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        let sw = shockwaves[i];
+        
+        // Расширяем кольцо
+        sw.radius += (sw.maxRadius - sw.radius) * 0.1;
+        sw.life -= 0.03; // быстрое затухание
+        sw.alpha = sw.life * 200;
+        sw.thickness *= 0.97; // истончается
+        
+        if (sw.life <= 0) {
+          shockwaves.splice(i, 1);
+          continue;
+        }
+        
+        push();
+        translate(width / 2, height / 2);
+        
+        noFill();
+        strokeWeight(sw.thickness);
+        stroke(red(sw.color), green(sw.color), blue(sw.color), sw.alpha);
+        ellipse(0, 0, sw.radius * 2, sw.radius * 2);
+        
+        pop();
+      }
+    }
 
-        let alpha = map(d.life, 0, d.maxLife * 0.4, 0, 255);
-        alpha = min(alpha, 255);
+    function drawFloatingStars() {
+      for (let i = floatingStars.length - 1; i >= 0; i--) {
+        let s = floatingStars[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.life--;
+        s.twinkle += 0.1;
+        
+        let alpha = map(s.life, 0, s.maxLife * 0.3, 0, 255);
+        alpha = constrain(alpha, 0, 255);
+        
+        let twinkleAlpha = alpha * (0.5 + 0.5 * sin(s.twinkle));
+        
         noStroke();
-        fill(red(d.color), green(d.color), blue(d.color), alpha);
-        ellipse(d.x, d.y, d.size, d.size);
-
-        if (d.life <= 0) detachedCircles.splice(i, 1);
+        fill(red(s.color), green(s.color), blue(s.color), twinkleAlpha);
+        
+        if (s.isSparkle) {
+          let sparkleSize = s.size * 2;
+          ellipse(s.x, s.y, sparkleSize, s.size * 0.5);
+          ellipse(s.x, s.y, s.size * 0.5, sparkleSize);
+          ellipse(s.x, s.y, s.size, s.size);
+        } else {
+          ellipse(s.x, s.y, s.size, s.size);
+        }
+        
+        if (s.life <= 0) floatingStars.splice(i, 1);
       }
     }
 
     function createBurst(size, color, intensity) {
-      let count = Math.floor(30 + intensity * 50);
+      let count = Math.floor(30 + intensity * 60);
       for (let i = 0; i < count; i++) particles.push(new Particle(width / 2, height / 2, color));
     }
 
     class Particle {
       constructor(x, y, col) {
         this.pos = createVector(x, y);
-        this.vel = p5.Vector.random2D().mult(random(4, 12));
+        this.vel = p5.Vector.random2D().mult(random(4, 14));
         this.acc = createVector(0, 0);
         this.lifespan = 60; this.maxLife = this.lifespan;
-        this.color = col; this.size = random(2, 5);
+        this.color = col; this.size = random(2, 6);
       }
       update() { this.vel.add(this.acc); this.pos.add(this.vel); this.lifespan--; }
       show() {
@@ -360,7 +431,7 @@
 
     function windowResized() { 
       resizeCanvas(windowWidth, windowHeight); 
-      MAX_INIT_SIZE = min(width, height) * 0.48;
+      MAX_INIT_SIZE = min(width, height) * 0.53;
     }
   </script>
 </body>
