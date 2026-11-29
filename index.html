@@ -106,8 +106,8 @@
     .stroboscope-item:hover .stroboscope-circle { box-shadow: 0 0 60px rgba(160,216,241,0.6), 0 0 120px rgba(160,216,241,0.3); }
     .stroboscope-circle img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; pointer-events: none; user-select: none; display: block; }
 
-    .heart-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 90px; height: 90px; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; cursor: pointer; }
-    .heart-svg { width: 100%; height: 100%; animation: heartPulse 1.4s ease-in-out infinite; filter: drop-shadow(0 0 10px currentColor); transition: transform 0.3s; }
+    .heart-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 90px; height: 90px; display: flex; align-items: center; justify-content: center; z-index: 5; cursor: pointer; pointer-events: auto; }
+    .heart-svg { width: 100%; height: 100%; animation: heartPulse 1.4s ease-in-out infinite; filter: drop-shadow(0 0 10px currentColor); transition: transform 0.3s; pointer-events: auto; }
     .heart-svg.clicked { transform: scale(1.5); }
     @keyframes heartPulse { 0%,100%{transform:scale(1)}50%{transform:scale(1.18)} }
     .heart-count { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-family: 'Martian Mono', monospace; font-size: 20px; font-weight: 800; text-shadow: 0 0 4px rgba(0,0,0,0.6); pointer-events: none; z-index: 6; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -321,10 +321,9 @@
     const JSONBIN_API_KEY = '$2a$10$hUQDAT2EXv4KxO3Ttbb8guf98X4PWnTErdgegsJbW7EVJNS7c/Mce';
     const DEFAULT_LIKES = { "1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0,"11":0,"12":0,"13":0,"14":0,"15":0 };
     let globalLikes = { ...DEFAULT_LIKES };
-    let localPendingLikes = { ...DEFAULT_LIKES };
-    let saveTimeout = null;
     let likesInitAttempts = 0;
-    let isSyncing = false;
+    let likeSaveQueue = [];
+    let isProcessingQueue = false;
 
     async function initLikesBin() {
       try {
@@ -344,8 +343,6 @@
     }
 
     async function loadGlobalLikes() {
-      if (isSyncing) return;
-      isSyncing = true;
       try {
         const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
           headers: { 'X-Master-Key': JSONBIN_API_KEY }
@@ -356,16 +353,12 @@
             likesInitAttempts++;
             await initLikesBin();
           }
-          isSyncing = false;
           return;
         }
         const data = await res.json();
         if (data && data.record && Object.keys(data.record).length > 0) {
-          const serverLikes = { ...data.record };
           Object.keys(DEFAULT_LIKES).forEach(id => {
-            const serverVal = serverLikes[id] || 0;
-            const localVal = localPendingLikes[id] || 0;
-            globalLikes[id] = Math.max(serverVal, localVal);
+            globalLikes[id] = data.record[id] || 0;
           });
           updateAllHeartDisplays();
           console.log('Likes loaded from server:', globalLikes);
@@ -377,22 +370,26 @@
         }
       } catch(e) { 
         console.warn('JSONBin load error:', e);
-        const l = JSON.parse(localStorage.getItem('stroboscope_likes')||'{}');
-        Object.keys(DEFAULT_LIKES).forEach(id => {
-          if (l[id] !== undefined) globalLikes[id] = Math.max(globalLikes[id]||0, l[id]);
-        });
-        updateAllHeartDisplays();
       }
-      isSyncing = false;
     }
 
-    function saveGlobalLikes() {
-      localStorage.setItem('stroboscope_likes', JSON.stringify(globalLikes));
-      clearTimeout(saveTimeout);
-      saveTimeout = setTimeout(async () => {
-        if (isSyncing) return;
-        isSyncing = true;
+    function updateHeartDisplay(id) {
+      const el = document.getElementById(`hc-${id}`);
+      if (el) el.textContent = globalLikes[id] || 0;
+    }
+
+    function updateAllHeartDisplays() {
+      Object.keys(globalLikes).forEach(id => updateHeartDisplay(id));
+    }
+
+    async function processLikeQueue() {
+      if (isProcessingQueue || likeSaveQueue.length === 0) return;
+      isProcessingQueue = true;
+      
+      while (likeSaveQueue.length > 0) {
+        const id = likeSaveQueue.shift();
         try {
+          // Читаем актуальное значение с сервера
           const readRes = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
             headers: { 'X-Master-Key': JSONBIN_API_KEY }
           });
@@ -402,46 +399,42 @@
             if (data && data.record) serverData = data.record;
           }
           
-          const mergedLikes = { ...serverData };
-          Object.keys(globalLikes).forEach(id => {
-            const serverVal = serverData[id] || 0;
-            const localVal = globalLikes[id] || 0;
-            mergedLikes[id] = Math.max(serverVal, localVal);
-          });
+          // Прибавляем +1 к серверному значению
+          serverData[id] = (serverData[id] || 0) + 1;
+          globalLikes[id] = serverData[id];
           
+          // Сохраняем на сервер
           const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}`, {
             method: 'PUT',
             headers: { 'X-Master-Key': JSONBIN_API_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify(mergedLikes)
+            body: JSON.stringify(serverData)
           });
-          if (!res.ok) {
-            console.warn('JSONBin save failed:', res.status);
-            if (res.status === 404) await initLikesBin();
+          
+          if (res.ok) {
+            console.log(`Like saved for ${id}: ${serverData[id]}`);
+            updateHeartDisplay(id);
           } else {
-            console.log('Likes saved:', mergedLikes);
-            globalLikes = { ...mergedLikes };
-            localPendingLikes = { ...mergedLikes };
-            updateAllHeartDisplays();
+            console.warn('Save failed:', res.status);
+            if (res.status === 404) await initLikesBin();
           }
-        } catch(e) { console.warn('JSONBin save error:', e); }
-        isSyncing = false;
-      }, 300);
+        } catch(e) {
+          console.warn('Like save error:', e);
+        }
+      }
+      
+      isProcessingQueue = false;
     }
-
-    function getLikes(id) { return globalLikes[id] || 0; }
 
     function incrementLikes(id) {
+      // Увеличиваем локально для мгновенной обратной связи
       globalLikes[id] = (globalLikes[id] || 0) + 1;
-      localPendingLikes[id] = (localPendingLikes[id] || 0) + 1;
-      saveGlobalLikes();
+      updateHeartDisplay(id);
+      
+      // Добавляем в очередь для сохранения на сервер
+      likeSaveQueue.push(id);
+      processLikeQueue();
+      
       return globalLikes[id];
-    }
-
-    function updateAllHeartDisplays() {
-      Object.keys(globalLikes).forEach(id => {
-        const el = document.getElementById(`hc-${id}`);
-        if (el) el.textContent = globalLikes[id];
-      });
     }
 
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
@@ -489,11 +482,10 @@
       heart.innerHTML=`<svg class="heart-svg" viewBox="0 0 24 24" style="color:${heartColor}"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="${heartColor}" stroke="${heartColor}" stroke-width="1"/></svg><div class="heart-count" id="hc-${item.id}" style="color:${textColor}">${getLikes(item.id)}</div>`;
       circleDiv.appendChild(heart);
       
+      // Клик на сердечко — добавляем лайк
       heart.addEventListener('click',(e)=>{ 
         e.stopPropagation(); 
         const n = incrementLikes(item.id);
-        const ce = document.getElementById(`hc-${item.id}`);
-        if (ce) ce.textContent = n;
         const hs = heart.querySelector('.heart-svg');
         hs.classList.add('clicked');
         setTimeout(() => hs.classList.remove('clicked'), 300);
@@ -510,7 +502,9 @@
       frame.appendChild(top); frame.appendChild(ct);
       div.appendChild(circleDiv); div.appendChild(frame);
       
+      // Клик на круг — переход на страницу анимации
       circleDiv.addEventListener('click',(e)=>{ 
+        if (e.target.closest('.heart-overlay')) return;
         e.stopPropagation(); 
         window.location.href=`page${item.id}.html`; 
       });
@@ -910,7 +904,6 @@
       setTimeout(()=>URL.revokeObjectURL(url),2000); 
     }
 
-    // PNG скачивание — без флага, работает всегда
     pngDownloadBtn.addEventListener('click',()=>{
       drawRings(pngCanvas.getContext('2d'), 2000, activeColors, 0);
       pngCanvas.toBlob(b=>{ 
@@ -922,7 +915,6 @@
       },'image/png');
     });
 
-    // GIF скачивание — без флага, работает всегда
     gifDownloadBtn.addEventListener('click',async()=>{
       gifDownloadBtn.innerHTML='<span style="font-size:10px;color:#fff">…</span>';
       try{
