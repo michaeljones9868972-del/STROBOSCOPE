@@ -50,7 +50,7 @@
     let isAudioStarted = false;
     let detachedRings = [];
     let floatingStars = [];
-    let DETACH_LIFE = 400;
+    let DETACH_LIFE = 500;
     let lastDetachTime = 0;
     
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
@@ -196,7 +196,6 @@
       background(0);
       
       if (isPaused) {
-        // При паузе — увеличенный круг (как на 4 скриншоте)
         drawCirclesPaused();
         return;
       }
@@ -214,8 +213,9 @@
         const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
         
+        // Отделяем ОДНО кольцо при достижении края
         if (currentMaxSize / 2 >= halfHeight * 0.90 && now - lastDetachTime > 300) {
-          detachRingBurst({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+          detachSingleRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
@@ -299,11 +299,9 @@
       }
     }
 
-    // ===== НОВАЯ ФУНКЦИЯ: увеличенный круг при паузе =====
     function drawCirclesPaused() {
       let angleStep = PI / 20;
       let colIndex = initColIndex;
-      // УВЕЛИЧЕННЫЙ РАЗМЕР: 1.8x от обычного
       let size = initSize * 1.8;
       let angle = initAngle;
       
@@ -320,62 +318,54 @@
       }
     }
 
-    // ===== НОВАЯ ФУНКЦИЯ: создаём ВЗРЫВ колец (как на референсе Envato) =====
-    function detachRingBurst(ring) {
-      let numRings = floor(random(2, 5));
+    // ===== НОВАЯ ФУНКЦИЯ: отделяем ОДНО кольцо (как на референсе) =====
+    function detachSingleRing(ring) {
+      // Направление — случайное, но преимущественно в стороны (не вверх/вниз)
+      let angle = random(TWO_PI);
+      let speed = random(3, 7); // быстрее улетает
       
-      for (let i = 0; i < numRings; i++) {
-        let angle = random(TWO_PI);
-        let speed = random(2, 6);
-        let sizeMultiplier = random(0.6, 1.3);
-        let size = ring.size * sizeMultiplier;
-        
-        // Толщина кольца 15-25%
-        let thicknessRatio = random(0.15, 0.25);
-        let thickness = size * thicknessRatio;
-        let innerRadius = (size - thickness) / 2;
-        let outerRadius = size / 2;
-        
-        let colorIdx = (initColIndex + floor(random(cols.length))) % cols.length;
-        let color = cols[colorIdx];
-        
-        detachedRings.push({
-          outerRadius: outerRadius,
-          innerRadius: innerRadius,
-          thickness: thickness,
-          color: color,
-          x: width / 2 + random(-30, 30),
-          y: height / 2 + random(-30, 30),
-          vx: cos(angle) * speed,
-          vy: sin(angle) * speed,
-          rotation: random(TWO_PI),
-          rotationSpeed: random(-0.03, 0.03),
-          life: DETACH_LIFE + random(-50, 100),
-          maxLife: DETACH_LIFE + 100,
-          alpha: 255
-        });
-      }
+      // Размер кольца = размер внешнего кольца стобоскопа
+      let size = ring.size;
       
-      // Создаём звёзды/частицы
-      for (let i = 0; i < 20; i++) {
-        let angle = random(TWO_PI);
-        let dist = random(50, 250);
+      // Толщина кольца ~12% от размера (как в стобоскопе)
+      let thickness = size * 0.12;
+      let radius = size / 2;
+      
+      detachedRings.push({
+        radius: radius,
+        thickness: thickness,
+        color: ring.color,
+        x: width / 2,
+        y: height / 2,
+        vx: cos(angle) * speed,
+        vy: sin(angle) * speed,
+        rotation: random(TWO_PI),
+        rotationSpeed: random(-0.02, 0.02),
+        life: DETACH_LIFE,
+        maxLife: DETACH_LIFE,
+        alpha: 255
+      });
+      
+      // Создаём звёзды/частицы вокруг
+      for (let i = 0; i < 15; i++) {
+        let starAngle = random(TWO_PI);
+        let dist = random(50, 200);
         floatingStars.push({
-          x: width / 2 + cos(angle) * dist,
-          y: height / 2 + sin(angle) * dist,
-          vx: cos(angle) * random(1, 3),
-          vy: sin(angle) * random(1, 3),
-          size: random(2, 8),
+          x: width / 2 + cos(starAngle) * dist,
+          y: height / 2 + sin(starAngle) * dist,
+          vx: cos(starAngle) * random(1, 3),
+          vy: sin(starAngle) * random(1, 3),
+          size: random(2, 6),
           color: random() > 0.5 ? '#ffffff' : cols[floor(random(cols.length))],
-          life: random(100, 250),
-          maxLife: 250,
+          life: random(100, 200),
+          maxLife: 200,
           twinkle: random(TWO_PI),
           isSparkle: random() > 0.7
         });
       }
     }
 
-    // ===== Рисуем кольца как ТОЛСТЫЕ ЛИНИИ (stroke), а не круги с дыркой =====
+    // ===== Рисуем кольца как толстые линии (stroke) =====
     function drawDetachedRings() {
       for (let i = detachedRings.length - 1; i >= 0; i--) {
         let d = detachedRings[i];
@@ -384,22 +374,23 @@
         d.life--;
         d.rotation += d.rotationSpeed;
         
-        d.alpha = map(d.life, 0, d.maxLife * 0.3, 0, 220);
-        d.alpha = constrain(d.alpha, 0, 220);
+        // Плавное затухание
+        d.alpha = map(d.life, 0, d.maxLife * 0.3, 0, 255);
+        d.alpha = constrain(d.alpha, 0, 255);
         
-        d.outerRadius *= 0.998;
-        d.innerRadius *= 0.998;
-        d.thickness *= 0.998;
+        // Кольцо медленно уменьшается
+        d.radius *= 0.999;
+        d.thickness *= 0.999;
         
         push();
         translate(d.x, d.y);
         rotate(d.rotation);
         
-        // Рисуем кольцо как толстую линию (stroke) — без чёрной дырки внутри
+        // Рисуем кольцо через stroke — прозрачное внутри
         noFill();
         strokeWeight(d.thickness);
         stroke(red(d.color), green(d.color), blue(d.color), d.alpha);
-        ellipse(0, 0, d.outerRadius * 2, d.outerRadius * 2);
+        ellipse(0, 0, d.radius * 2, d.radius * 2);
         
         pop();
         
@@ -407,7 +398,6 @@
       }
     }
 
-    // ===== Звёзды/частицы с мерцанием =====
     function drawFloatingStars() {
       for (let i = floatingStars.length - 1; i >= 0; i--) {
         let s = floatingStars[i];
@@ -425,7 +415,6 @@
         fill(red(s.color), green(s.color), blue(s.color), twinkleAlpha);
         
         if (s.isSparkle) {
-          // Рисуем звёздочку (4 луча)
           let sparkleSize = s.size * 2;
           ellipse(s.x, s.y, sparkleSize, s.size * 0.5);
           ellipse(s.x, s.y, s.size * 0.5, sparkleSize);
