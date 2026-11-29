@@ -49,7 +49,7 @@
     let particles = [], lastBurstTime = 0, minBurstInterval = 300;
     let isAudioStarted = false;
     let detachedCircles = [];
-    let DETACH_LIFE = 240;
+    let DETACH_LIFE = 300; // увеличено — кольцо дольше живёт
     let lastDetachTime = 0;
     
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
@@ -62,8 +62,8 @@
       let cnv = createCanvas(windowWidth, windowHeight);
       cnv.style('position', 'fixed'); cnv.style('top', '0'); cnv.style('left', '0'); cnv.style('z-index', '1');
       rectMode(CENTER); noStroke();
-      // УМЕНЬШЕНО: было 0.45, стало 0.38 — круг точно помещается в экран
-      MAX_INIT_SIZE = min(width, height) * 0.38;
+      // УВЕЛИЧЕНО: было 0.38, стало 0.48 — круг почти на весь экран, но не выходит за края
+      MAX_INIT_SIZE = min(width, height) * 0.48;
       MIN_SIZE = 8;
       initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
 
@@ -208,10 +208,14 @@
           lastBurstTime = now;
         }
         
-        // УМЕНЬШЕНО: было 0.95, стало 0.92 — отделение кольца происходит раньше
-        const currentMaxSize = initSize * (1 + smoothBass * 0.5);
-        const maxDim = max(width, height);
-        if (currentMaxSize >= maxDim * 0.42 && detachedCircles.length === 0 && now - lastDetachTime > 2000) {
+        // ===== НОВАЯ ЛОГИКА ОТДЕЛЕНИЯ =====
+        // Проверяем РЕАЛЬНЫЙ размер внешнего кольца в момент баса
+        const currentMaxSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
+        const halfHeight = height / 2; // половина высоты экрана = радиус при касании края
+        
+        // Отделяем при КАЖДОМ басе, если внешнее кольцо касается верхнего/нижнего края
+        // Условие: radius >= halfHeight И прошёл кулдаун
+        if (currentMaxSize / 2 >= halfHeight * 0.95 && now - lastDetachTime > 400) {
           detachCircle({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
@@ -248,7 +252,7 @@
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
       
-      // УМЕНЬШЕНО: было 0.6, стало 0.4 — басовая пульсация меньше
+      // Базовый размер + басовая пульсация
       let baseSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
       let angle = initAngle;
       let ringIndex = 0;
@@ -304,25 +308,35 @@
     }
 
     function detachCircle(circle) {
+      // Направление наружу — плавно, медленно
       let angle = random(TWO_PI);
       let speed = random(1.2, 2.5);
       detachedCircles.push({
-        size: circle.size, color: circle.color,
-        x: width / 2, y: height / 2,
-        vx: cos(angle) * speed, vy: sin(angle) * speed,
-        life: DETACH_LIFE, maxLife: DETACH_LIFE
+        size: circle.size,
+        color: circle.color,
+        x: width / 2,
+        y: height / 2,
+        vx: cos(angle) * speed,
+        vy: sin(angle) * speed,
+        life: DETACH_LIFE,
+        maxLife: DETACH_LIFE
       });
     }
 
     function drawDetached() {
       for (let i = detachedCircles.length - 1; i >= 0; i--) {
         let d = detachedCircles[i];
-        d.x += d.vx; d.y += d.vy; d.life--; d.size *= 0.998;
+        d.x += d.vx;
+        d.y += d.vy;
+        d.life--;
+        d.size *= 0.998; // почти не уменьшается — плавно уходит
+
         let alpha = map(d.life, 0, d.maxLife * 0.4, 0, 255);
         alpha = min(alpha, 255);
         noStroke();
         fill(red(d.color), green(d.color), blue(d.color), alpha);
         ellipse(d.x, d.y, d.size, d.size);
+
         if (d.life <= 0) detachedCircles.splice(i, 1);
       }
     }
@@ -353,8 +367,7 @@
 
     function windowResized() { 
       resizeCanvas(windowWidth, windowHeight); 
-      // Пересчитываем размер при ресайзе
-      MAX_INIT_SIZE = min(width, height) * 0.38;
+      MAX_INIT_SIZE = min(width, height) * 0.48;
     }
   </script>
 </body>
