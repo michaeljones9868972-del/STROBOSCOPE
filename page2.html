@@ -48,7 +48,7 @@
     let level = 0, lastLevel = 0;
     let particles = [], lastBurstTime = 0, minBurstInterval = 250;
     let isAudioStarted = false;
-    let detachedCircles = [];
+    let detachedRings = []; // переименовано: теперь это КОЛЬЦА, не круги
     let DETACH_LIFE = 300;
     let lastDetachTime = 0;
     
@@ -57,13 +57,12 @@
     let beatDecay = 0, pulseIntensity = 0;
     let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
     let breathPhase = 0;
-    let bassSpike = 0; // резкий скачок при бите для "отскока"
+    let bassSpike = 0;
 
     function setup() {
       let cnv = createCanvas(windowWidth, windowHeight);
       cnv.style('position', 'fixed'); cnv.style('top', '0'); cnv.style('left', '0'); cnv.style('z-index', '1');
       rectMode(CENTER); noStroke();
-      // УВЕЛИЧЕНО: было 0.48, стало 0.53 (+10%) — круг теперь достигает края при басе
       MAX_INIT_SIZE = min(width, height) * 0.53;
       MIN_SIZE = 8;
       initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
@@ -146,7 +145,7 @@
         updateSoundIcon(false);
         showButtons();
         particles = [];
-        detachedCircles = [];
+        detachedRings = [];
       } else {
         song.loop();
         updateSoundIcon(true);
@@ -175,20 +174,18 @@
       for (let i = midEnd; i < bins; i++) highSum += spectrum[i] / 255;
       highEnergy = highSum / (bins - midEnd);
       
-      // УМЕНЬШЕНО сглаживание баса (0.6/0.4 вместо 0.7/0.3) — быстрее реагирует на удар
       smoothBass = smoothBass * 0.6 + bassEnergy * 0.4;
       smoothMid = smoothMid * 0.7 + midEnergy * 0.3;
       smoothHigh = smoothHigh * 0.7 + highEnergy * 0.3;
       
       const bassDelta = bassEnergy - prevBassEnergy;
-      // Детекция бита — резкий скачок баса
       if (bassDelta > 0.05 && bassEnergy > 0.1) {
         beatDecay = 1.0;
-        bassSpike = bassEnergy * 1.5; // резкий "отскок" для дыхания
+        bassSpike = bassEnergy * 1.5;
       }
       prevBassEnergy = bassEnergy;
-      beatDecay *= 0.88; // быстрее затухает
-      bassSpike *= 0.85; // плавное затухание отскока
+      beatDecay *= 0.88;
+      bassSpike *= 0.85;
       
       const rawLevel = amplitude.getLevel();
       level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
@@ -207,21 +204,18 @@
         analyzeAudio();
         let now = millis();
         
-        // Частицы при сильном басе
         if (smoothBass > 0.2 && now - lastBurstTime > minBurstInterval) {
           particles = [];
           createBurst(initSize, cols[initColIndex % cols.length], smoothBass);
           lastBurstTime = now;
         }
         
-        // ===== НОВАЯ ЛОГИКА ОТДЕЛЕНИЯ =====
-        // Базовый размер + басовая пульсация + отскок
         const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
         
-        // Отделяем при каждом басе, если кольцо достигает 90% края (было 95%)
+        // Отделяем КОЛЬЦО (не круг!) при достижении края
         if (currentMaxSize / 2 >= halfHeight * 0.90 && now - lastDetachTime > 300) {
-          detachCircle({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+          detachRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
@@ -241,12 +235,11 @@
       }
       
       drawFrequencyRings();
-      drawDetached();
+      drawDetachedRings(); // рисуем КОЛЬЦА, не круги
 
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
-      // Скорость вращения зависит от баса + mid — более динамично
       initAngle += angleStep * (0.11 + smoothBass * 0.4 + smoothMid * 0.3);
       if (initSize < MAX_INIT_SIZE * 0.88) {
         initSize /= 0.88;
@@ -259,7 +252,6 @@
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
       
-      // УСИЛЕНА басовая пульсация + отскок для "дыхания"
       let baseSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
       let angle = initAngle;
       let ringIndex = 0;
@@ -270,22 +262,17 @@
         translate(width / 2, height / 2);
         rotate(angle);
         
-        // УСИЛЕНЫ частотные множители
         let freqMultiplier = 1;
         if (ringIndex < 10) {
-          // Внешние кольца — сильно реагируют на бас
           freqMultiplier = 1 + smoothBass * 0.5 + bassSpike * 0.3;
         } else if (ringIndex < 20) {
-          // Средние — на mid
           freqMultiplier = 1 + smoothMid * 0.4;
         } else {
-          // Внутренние — на высокие
           freqMultiplier = 1 + smoothHigh * 0.5;
         }
         
         let currentSize = baseSize * freqMultiplier;
         
-        // Свечение от высоких частот
         if (smoothHigh > 0.12 && ringIndex > 20) {
           drawingContext.shadowBlur = smoothHigh * 35;
           drawingContext.shadowColor = cols[colIndex % cols.length];
@@ -319,12 +306,19 @@
       }
     }
 
-    function detachCircle(circle) {
+    // ===== НОВАЯ ФУНКЦИЯ: отделяем КОЛЬЦО (annulus), а не круг =====
+    function detachRing(ring) {
       let angle = random(TWO_PI);
-      let speed = random(1.5, 3.0); // чуть быстрее улетают
-      detachedCircles.push({
-        size: circle.size,
-        color: circle.color,
+      let speed = random(1.5, 3.0);
+      // Толщина внешнего кольца ≈ 12% от размера (потому что каждое следующее = 0.88 от предыдущего)
+      let ringThickness = ring.size * 0.12;
+      let innerRadius = (ring.size - ringThickness) / 2;
+      let outerRadius = ring.size / 2;
+      
+      detachedRings.push({
+        outerRadius: outerRadius,
+        innerRadius: innerRadius,
+        color: ring.color,
         x: width / 2,
         y: height / 2,
         vx: cos(angle) * speed,
@@ -334,21 +328,32 @@
       });
     }
 
-    function drawDetached() {
-      for (let i = detachedCircles.length - 1; i >= 0; i--) {
-        let d = detachedCircles[i];
+    // ===== Рисуем КОЛЬЦА (annulus) — большой круг + чёрная дырка внутри =====
+    function drawDetachedRings() {
+      for (let i = detachedRings.length - 1; i >= 0; i--) {
+        let d = detachedRings[i];
         d.x += d.vx;
         d.y += d.vy;
         d.life--;
-        d.size *= 0.997;
+        // Кольцо почти не уменьшается — просто улетает
+        d.outerRadius *= 0.999;
+        d.innerRadius *= 0.999;
 
         let alpha = map(d.life, 0, d.maxLife * 0.4, 0, 255);
         alpha = min(alpha, 255);
+        
+        // Рисуем кольцо: большой цветной круг + чёрный круг внутри (вырез)
         noStroke();
+        
+        // Внешний круг цвета кольца
         fill(red(d.color), green(d.color), blue(d.color), alpha);
-        ellipse(d.x, d.y, d.size, d.size);
+        ellipse(d.x, d.y, d.outerRadius * 2, d.outerRadius * 2);
+        
+        // Внутренний чёрный круг (вырез) — создаёт эффект кольца
+        fill(0, alpha);
+        ellipse(d.x, d.y, d.innerRadius * 2, d.innerRadius * 2);
 
-        if (d.life <= 0) detachedCircles.splice(i, 1);
+        if (d.life <= 0) detachedRings.splice(i, 1);
       }
     }
 
