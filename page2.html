@@ -48,10 +48,10 @@
     let level = 0, lastLevel = 0;
     let particles = [], lastBurstTime = 0, minBurstInterval = 250;
     let isAudioStarted = false;
-    let detachedRings = []; // переименовано: теперь это КОЛЬЦА, не круги
+    let detachedDiscs = [];   // ЗАПОЛНЕННЫЕ ДИСКИ (как на референсе), не ободки
     let DETACH_LIFE = 300;
     let lastDetachTime = 0;
-    
+
     let bassEnergy = 0, midEnergy = 0, highEnergy = 0;
     let prevBassEnergy = 0;
     let beatDecay = 0, pulseIntensity = 0;
@@ -145,7 +145,7 @@
         updateSoundIcon(false);
         showButtons();
         particles = [];
-        detachedRings = [];
+        detachedDiscs = [];
       } else {
         song.loop();
         updateSoundIcon(true);
@@ -158,26 +158,26 @@
       if (!isAudioStarted || !fft) return;
       const spectrum = fft.analyze();
       const bins = spectrum.length;
-      
+
       let bassSum = 0;
       const bassEnd = Math.floor(bins * 0.1);
       for (let i = 0; i < bassEnd; i++) bassSum += spectrum[i] / 255;
       bassEnergy = bassSum / bassEnd;
-      
+
       let midSum = 0;
       const midStart = bassEnd;
       const midEnd = Math.floor(bins * 0.4);
       for (let i = midStart; i < midEnd; i++) midSum += spectrum[i] / 255;
       midEnergy = midSum / (midEnd - midStart);
-      
+
       let highSum = 0;
       for (let i = midEnd; i < bins; i++) highSum += spectrum[i] / 255;
       highEnergy = highSum / (bins - midEnd);
-      
+
       smoothBass = smoothBass * 0.6 + bassEnergy * 0.4;
       smoothMid = smoothMid * 0.7 + midEnergy * 0.3;
       smoothHigh = smoothHigh * 0.7 + highEnergy * 0.3;
-      
+
       const bassDelta = bassEnergy - prevBassEnergy;
       if (bassDelta > 0.05 && bassEnergy > 0.1) {
         beatDecay = 1.0;
@@ -186,7 +186,7 @@
       prevBassEnergy = bassEnergy;
       beatDecay *= 0.88;
       bassSpike *= 0.85;
-      
+
       const rawLevel = amplitude.getLevel();
       level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
       pulseIntensity = pulseIntensity * 0.82 + beatDecay * 0.18;
@@ -194,28 +194,28 @@
 
     function draw() {
       background(0);
-      
+
       if (isPaused) {
         drawCirclesStatic(pausedLevel);
         return;
       }
-      
+
       if (isAudioStarted) {
         analyzeAudio();
         let now = millis();
-        
+
         if (smoothBass > 0.2 && now - lastBurstTime > minBurstInterval) {
           particles = [];
           createBurst(initSize, cols[initColIndex % cols.length], smoothBass);
           lastBurstTime = now;
         }
-        
+
         const currentMaxSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
         const halfHeight = height / 2;
-        
-        // Отделяем КОЛЬЦО (не круг!) при достижении края
-        if (currentMaxSize / 2 >= halfHeight * 0.90 && now - lastDetachTime > 300) {
-          detachRing({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
+
+        // При касании края внешнего кольца — выстреливаем ЗАПОЛНЕННЫЙ ДИСК
+        if (currentMaxSize / 2 >= halfHeight * 0.95 && now - lastDetachTime > 300) {
+          spawnDisc({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
@@ -233,9 +233,10 @@
         particles[i].show();
         if (particles[i].isDead()) particles.splice(i, 1);
       }
-      
+
+      // ДИСКИ рисуем ПЕРЕД стобоскопом → они вылазят из-под него по краям (как на референсе)
+      drawDetachedDiscs();
       drawFrequencyRings();
-      drawDetachedRings(); // рисуем КОЛЬЦА, не круги
 
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
@@ -251,17 +252,16 @@
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
-      
       let baseSize = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3 + bassSpike * 0.4);
       let angle = initAngle;
       let ringIndex = 0;
       const totalRings = 30;
-      
+
       while (baseSize > MIN_SIZE && ringIndex < totalRings) {
         push();
         translate(width / 2, height / 2);
         rotate(angle);
-        
+
         let freqMultiplier = 1;
         if (ringIndex < 10) {
           freqMultiplier = 1 + smoothBass * 0.5 + bassSpike * 0.3;
@@ -270,22 +270,22 @@
         } else {
           freqMultiplier = 1 + smoothHigh * 0.5;
         }
-        
+
         let currentSize = baseSize * freqMultiplier;
-        
+
         if (smoothHigh > 0.12 && ringIndex > 20) {
           drawingContext.shadowBlur = smoothHigh * 35;
           drawingContext.shadowColor = cols[colIndex % cols.length];
         } else {
           drawingContext.shadowBlur = 0;
         }
-        
+
         fill(cols[colIndex % cols.length]);
         ellipse(0, 0, currentSize, currentSize);
         pop();
-        
+
         drawingContext.shadowBlur = 0;
-        
+
         angle += angleStep * map(baseSize, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
         baseSize *= 0.88;
         colIndex++;
@@ -306,19 +306,13 @@
       }
     }
 
-    // ===== НОВАЯ ФУНКЦИЯ: отделяем КОЛЬЦО (annulus), а не круг =====
-    function detachRing(ring) {
+    // ===== ЗАПОЛНЕННЫЙ ДИСК (не ободок!) =====
+    function spawnDisc(d) {
       let angle = random(TWO_PI);
-      let speed = random(1.5, 3.0);
-      // Толщина внешнего кольца ≈ 12% от размера (потому что каждое следующее = 0.88 от предыдущего)
-      let ringThickness = ring.size * 0.12;
-      let innerRadius = (ring.size - ringThickness) / 2;
-      let outerRadius = ring.size / 2;
-      
-      detachedRings.push({
-        outerRadius: outerRadius,
-        innerRadius: innerRadius,
-        color: ring.color,
+      let speed = random(2.5, 5);   // быстрее улетает за экран
+      detachedDiscs.push({
+        size: d.size,
+        color: d.color,
         x: width / 2,
         y: height / 2,
         vx: cos(angle) * speed,
@@ -328,32 +322,21 @@
       });
     }
 
-    // ===== Рисуем КОЛЬЦА (annulus) — большой круг + чёрная дырка внутри =====
-    function drawDetachedRings() {
-      for (let i = detachedRings.length - 1; i >= 0; i--) {
-        let d = detachedRings[i];
+    function drawDetachedDiscs() {
+      for (let i = detachedDiscs.length - 1; i >= 0; i--) {
+        let d = detachedDiscs[i];
         d.x += d.vx;
         d.y += d.vy;
         d.life--;
-        // Кольцо почти не уменьшается — просто улетает
-        d.outerRadius *= 0.999;
-        d.innerRadius *= 0.999;
+        d.size *= 0.998;
 
-        let alpha = map(d.life, 0, d.maxLife * 0.4, 0, 255);
+        let alpha = map(d.life, 0, d.maxLife * 0.5, 0, 255);
         alpha = min(alpha, 255);
-        
-        // Рисуем кольцо: большой цветной круг + чёрный круг внутри (вырез)
         noStroke();
-        
-        // Внешний круг цвета кольца
         fill(red(d.color), green(d.color), blue(d.color), alpha);
-        ellipse(d.x, d.y, d.outerRadius * 2, d.outerRadius * 2);
-        
-        // Внутренний чёрный круг (вырез) — создаёт эффект кольца
-        fill(0, alpha);
-        ellipse(d.x, d.y, d.innerRadius * 2, d.innerRadius * 2);
+        ellipse(d.x, d.y, d.size, d.size);
 
-        if (d.life <= 0) detachedRings.splice(i, 1);
+        if (d.life <= 0) detachedDiscs.splice(i, 1);
       }
     }
 
@@ -381,8 +364,8 @@
       isDead() { return this.lifespan < 0; }
     }
 
-    function windowResized() { 
-      resizeCanvas(windowWidth, windowHeight); 
+    function windowResized() {
+      resizeCanvas(windowWidth, windowHeight);
       MAX_INIT_SIZE = min(width, height) * 0.53;
     }
   </script>
