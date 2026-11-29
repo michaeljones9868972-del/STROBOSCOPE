@@ -10,9 +10,58 @@
   <style>
     body { margin: 0; padding: 0; overflow: hidden; background: #000; cursor: default; }
     canvas { display: block; position: fixed; top: 0; left: 0; z-index: 1; }
+
+    /* Кнопка PLAY — стикер в правом нижнем углу */
+    #playBtn {
+      position: fixed;
+      right: 30px;
+      bottom: 26px;
+      z-index: 1000;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transform: rotate(-5deg);
+      transition: transform .2s ease, opacity .4s ease;
+    }
+    #playBtn:hover  { transform: rotate(-5deg) scale(1.07); }
+    #playBtn:active { transform: rotate(-5deg) scale(.95); }
+    #playBtn.hidden { opacity: 0; pointer-events: none; }
+
+    #playBtn .scribble {
+      position: absolute;
+      left: -14px;
+      top: -10px;
+      width: calc(100% + 28px);
+      height: calc(100% + 20px);
+      z-index: -1;
+    }
+    #playBtn .sticker {
+      position: relative;
+      display: inline-block;
+      font-family: Impact, 'Arial Black', Haettenschweiler, sans-serif;
+      font-size: 36px;
+      letter-spacing: 3px;
+      color: #fff;
+      background: #000;
+      padding: 4px 20px 8px;
+      border: 3px solid #fff;
+      border-radius: 24px 18px 26px 16px / 18px 26px 16px 24px;
+      transform: skewX(-8deg);
+      text-shadow: 0 0 1px #fff;
+    }
   </style>
 </head>
 <body>
+  <button id="playBtn" title="Play sound">
+    <svg class="scribble" viewBox="0 0 150 90" xmlns="http://www.w3.org/2000/svg">
+      <path d="M8 78 C 40 50, 80 30, 142 10" stroke="#e01b2f" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M10 12 C 50 35, 95 58, 140 78" stroke="#e01b2f" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M25 84 C 60 66, 105 44, 128 26" stroke="#e01b2f" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75"/>
+    </svg>
+    <span class="sticker">PLAY</span>
+  </button>
+
   <script>
     let cols = ['#FE00EC', '#049CE4', '#02C9AF', '#2B4F8D', '#011034', '#ffffff', '#FE00EC', '#049CE4', '#02C9AF', '#2B4F8D', '#011034'];
     let MAX_INIT_SIZE, MAX_ANGLE_STEP, MIN_SIZE;
@@ -48,10 +97,19 @@
         fft.setInput(song);
       }, (err) => { console.error('m1.mp3 error:', err); });
 
-      // Клик по экрану — запуск звука / пауза / снять паузу
-      document.addEventListener('click', () => {
-        if (!isAudioStarted) tryStartAudio();
-        else togglePause();
+      const playBtn = document.getElementById('playBtn');
+
+      // Кнопка PLAY — единственный способ запустить звук на первом экране
+      playBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tryStartAudio();
+      });
+
+      // Клик по экрану — только пауза/продолжение (после запуска звука)
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('#playBtn')) return;
+        if (!isAudioStarted) return;
+        togglePause();
       });
 
       document.addEventListener('keydown', (e) => {
@@ -71,6 +129,7 @@
         isAudioStarted = true;
         song.loop();
         lastBurstTime = millis();
+        document.getElementById('playBtn').classList.add('hidden'); // кнопка исчезает навсегда
         const elem = document.documentElement;
         if (elem.requestFullscreen) elem.requestFullscreen().catch(() => {});
       }).catch(() => {});
