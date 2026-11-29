@@ -321,10 +321,10 @@
     const JSONBIN_API_KEY = '$2a$10$hUQDAT2EXv4KxO3Ttbb8guf98X4PWnTErdgegsJbW7EVJNS7c/Mce';
     const DEFAULT_LIKES = { "1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0,"8":0,"9":0,"10":0,"11":0,"12":0,"13":0,"14":0,"15":0 };
     let globalLikes = { ...DEFAULT_LIKES };
+    let localPendingLikes = { ...DEFAULT_LIKES };
     let saveTimeout = null;
     let likesInitAttempts = 0;
-    let isSaving = false;
-    let pendingLikes = { ...DEFAULT_LIKES }; // локальные изменения, ожидающие отправки
+    let isSyncing = false;
 
     async function initLikesBin() {
       try {
@@ -344,6 +344,8 @@
     }
 
     async function loadGlobalLikes() {
+      if (isSyncing) return;
+      isSyncing = true;
       try {
         const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
           headers: { 'X-Master-Key': JSONBIN_API_KEY }
@@ -354,15 +356,15 @@
             likesInitAttempts++;
             await initLikesBin();
           }
+          isSyncing = false;
           return;
         }
         const data = await res.json();
         if (data && data.record && Object.keys(data.record).length > 0) {
           const serverLikes = { ...data.record };
-          // Берём максимум между сервером и локальными изменениями
           Object.keys(DEFAULT_LIKES).forEach(id => {
             const serverVal = serverLikes[id] || 0;
-            const localVal = pendingLikes[id] || 0;
+            const localVal = localPendingLikes[id] || 0;
             globalLikes[id] = Math.max(serverVal, localVal);
           });
           updateAllHeartDisplays();
@@ -381,16 +383,16 @@
         });
         updateAllHeartDisplays();
       }
+      isSyncing = false;
     }
 
     function saveGlobalLikes() {
       localStorage.setItem('stroboscope_likes', JSON.stringify(globalLikes));
       clearTimeout(saveTimeout);
       saveTimeout = setTimeout(async () => {
-        if (isSaving) return;
-        isSaving = true;
+        if (isSyncing) return;
+        isSyncing = true;
         try {
-          // Читаем актуальное значение с сервера
           const readRes = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
             headers: { 'X-Master-Key': JSONBIN_API_KEY }
           });
@@ -400,7 +402,6 @@
             if (data && data.record) serverData = data.record;
           }
           
-          // Merge: берём максимум между сервером и нашими локальными значениями
           const mergedLikes = { ...serverData };
           Object.keys(globalLikes).forEach(id => {
             const serverVal = serverData[id] || 0;
@@ -419,19 +420,19 @@
           } else {
             console.log('Likes saved:', mergedLikes);
             globalLikes = { ...mergedLikes };
-            pendingLikes = { ...mergedLikes };
+            localPendingLikes = { ...mergedLikes };
             updateAllHeartDisplays();
           }
         } catch(e) { console.warn('JSONBin save error:', e); }
-        isSaving = false;
-      }, 500);
+        isSyncing = false;
+      }, 300);
     }
 
     function getLikes(id) { return globalLikes[id] || 0; }
 
     function incrementLikes(id) {
       globalLikes[id] = (globalLikes[id] || 0) + 1;
-      pendingLikes[id] = (pendingLikes[id] || 0) + 1;
+      localPendingLikes[id] = (localPendingLikes[id] || 0) + 1;
       saveGlobalLikes();
       return globalLikes[id];
     }
@@ -859,7 +860,6 @@
 
     let activeColors = allPalettes[0].colors;
     let gifAnimFrame=null, gifPhase=0;
-    let isDownloading = false;
 
     function renderLeftCol(){
       paletteLeftCol.innerHTML='';
@@ -910,27 +910,20 @@
       setTimeout(()=>URL.revokeObjectURL(url),2000); 
     }
 
+    // PNG скачивание — без флага, работает всегда
     pngDownloadBtn.addEventListener('click',()=>{
-      if (isDownloading) return;
-      isDownloading = true;
       drawRings(pngCanvas.getContext('2d'), 2000, activeColors, 0);
       pngCanvas.toBlob(b=>{ 
         if(b){ 
           downloadBlob(b,'stroboscope-palette.png'); 
           pngDownloadBtn.classList.add('copied'); 
-          setTimeout(()=>{
-            pngDownloadBtn.classList.remove('copied');
-            isDownloading = false;
-          },1500); 
-        } else {
-          isDownloading = false;
+          setTimeout(()=>pngDownloadBtn.classList.remove('copied'),1500); 
         }
       },'image/png');
     });
 
+    // GIF скачивание — без флага, работает всегда
     gifDownloadBtn.addEventListener('click',async()=>{
-      if (isDownloading) return;
-      isDownloading = true;
       gifDownloadBtn.innerHTML='<span style="font-size:10px;color:#fff">…</span>';
       try{
         const W=480,H=480,n=activeColors.length;
@@ -1007,7 +1000,6 @@
       setTimeout(()=>{
         gifDownloadBtn.classList.remove('copied');
         gifDownloadBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
-        isDownloading = false;
       },1500);
     });
 
