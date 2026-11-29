@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Stroboscope - Neon (Psychedelic Max)</title>
+  <title>Stroboscope - Neon (Bass Focus)</title>
   <link rel="icon" type="image/png" sizes="16x16" href="favicon16x16.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/addons/p5.sound.min.js"></script>
@@ -57,20 +57,13 @@
     let beatDecay = 0, pulseIntensity = 0;
     let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
     let breathPhase = 0;
-    
-    // ===== МАКСИМАЛЬНЫЕ ЭФФЕКТЫ =====
-    let shockwaves = [];
-    let waveOffset = 0;
-    let flickerIntensity = 0;
-    let cameraShake = 0; // тряска камеры от баса
-    let glowIntensity = 0; // свечение от mid
-    let autoPattern = 0; // автоматический паттерн без музыки
 
     function setup() {
       let cnv = createCanvas(windowWidth, windowHeight);
       cnv.style('position', 'fixed'); cnv.style('top', '0'); cnv.style('left', '0'); cnv.style('z-index', '1');
       rectMode(CENTER); noStroke();
-      MAX_INIT_SIZE = max(width, height) * 0.45;
+      // УМЕНЬШЕНО: было 0.45, стало 0.38 — круг точно помещается в экран
+      MAX_INIT_SIZE = min(width, height) * 0.38;
       MIN_SIZE = 8;
       initSize = MAX_INIT_SIZE; initAngle = 0; initColIndex = 0;
 
@@ -153,7 +146,6 @@
         showButtons();
         particles = [];
         detachedCircles = [];
-        shockwaves = [];
       } else {
         song.loop();
         updateSoundIcon(true);
@@ -189,19 +181,9 @@
       const bassDelta = bassEnergy - prevBassEnergy;
       if (bassDelta > 0.06 && bassEnergy > 0.12) {
         beatDecay = 1.0;
-        cameraShake = bassEnergy * 30; // тряска камеры
-        shockwaves.push({
-          radius: 0,
-          maxRadius: max(width, height) * 0.8,
-          alpha: 255,
-          color: cols[initColIndex % cols.length]
-        });
       }
       prevBassEnergy = bassEnergy;
       beatDecay *= 0.92;
-      
-      flickerIntensity = highEnergy * 0.8;
-      glowIntensity = smoothMid * 50; // свечение от mid
       
       const rawLevel = amplitude.getLevel();
       level = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
@@ -209,16 +191,7 @@
     }
 
     function draw() {
-      // Сильный trail effect
-      noStroke();
-      fill(0, 20);
-      rect(width/2, height/2, width, height);
-      
-      // Camera shake от баса
-      if (cameraShake > 0.5) {
-        translate(random(-cameraShake, cameraShake), random(-cameraShake, cameraShake));
-        cameraShake *= 0.9;
-      }
+      background(0);
       
       if (isPaused) {
         drawCirclesStatic(pausedLevel);
@@ -235,38 +208,21 @@
           lastBurstTime = now;
         }
         
-        const currentMaxSize = initSize * (1 + smoothBass * 0.8);
+        // УМЕНЬШЕНО: было 0.95, стало 0.92 — отделение кольца происходит раньше
+        const currentMaxSize = initSize * (1 + smoothBass * 0.5);
         const maxDim = max(width, height);
-        if (currentMaxSize >= maxDim * 0.95 && detachedCircles.length === 0 && now - lastDetachTime > 2000) {
+        if (currentMaxSize >= maxDim * 0.42 && detachedCircles.length === 0 && now - lastDetachTime > 2000) {
           detachCircle({ size: currentMaxSize, color: cols[initColIndex % cols.length] });
           lastDetachTime = now;
         }
       } else {
         breathPhase += 0.02;
-        autoPattern += 0.01;
         smoothBass = 0.15 + 0.1 * sin(breathPhase);
         smoothMid = 0.1 + 0.08 * sin(breathPhase * 1.3);
         smoothHigh = 0.05 + 0.05 * sin(breathPhase * 1.7);
         level = smoothBass;
         beatDecay = 0;
-        flickerIntensity = 0;
-        glowIntensity = 20; // лёгкое свечение без музыки
-        cameraShake = 0;
       }
-
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        shockwaves[i].radius += 15;
-        shockwaves[i].alpha -= 5;
-        if (shockwaves[i].alpha <= 0) shockwaves.splice(i, 1);
-      }
-      
-      for (let sw of shockwaves) {
-        noFill();
-        stroke(red(sw.color), green(sw.color), blue(sw.color), sw.alpha);
-        strokeWeight(3);
-        ellipse(width/2, height/2, sw.radius, sw.radius);
-      }
-      noStroke();
 
       for (let i = particles.length - 1; i >= 0; i--) {
         particles[i].update();
@@ -274,78 +230,61 @@
         if (particles[i].isDead()) particles.splice(i, 1);
       }
       
-      drawPsychedelicRings();
+      drawFrequencyRings();
       drawDetached();
 
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       initSize -= MAX_INIT_SIZE * 0.00104 * (10 + abs(count));
       initAngle += angleStep * (0.11 + smoothMid * 0.3);
-      waveOffset += 0.05 + smoothMid * 0.2;
       if (initSize < MAX_INIT_SIZE * 0.88) {
         initSize /= 0.88;
         initColIndex = (initColIndex + cols.length - 1) % cols.length;
       }
     }
 
-    // ===== ПСИХОДЕЛИЧЕСКИЕ КОЛЬЦА =====
-    function drawPsychedelicRings() {
+    function drawFrequencyRings() {
       let count = sin(frameCount / 150);
       let angleStep = PI / 20 * count;
       let colIndex = initColIndex;
-      let size = initSize * (1 + smoothBass * 0.6 + pulseIntensity * 0.3);
+      
+      // УМЕНЬШЕНО: было 0.6, стало 0.4 — басовая пульсация меньше
+      let baseSize = initSize * (1 + smoothBass * 0.4 + pulseIntensity * 0.2);
       let angle = initAngle;
       let ringIndex = 0;
+      const totalRings = 30;
       
-      while (size > MIN_SIZE && ringIndex < 30) {
+      while (baseSize > MIN_SIZE && ringIndex < totalRings) {
         push();
         translate(width / 2, height / 2);
         rotate(angle);
         
-        let color = cols[colIndex % cols.length];
-        
-        // GLOW эффект — рисуем кольцо несколько раз с разным blur
-        let glowAmount = glowIntensity * (1 - ringIndex / 30);
-        if (glowAmount > 5) {
-          drawingContext.shadowBlur = glowAmount;
-          drawingContext.shadowColor = color;
+        let freqMultiplier = 1;
+        if (ringIndex < 10) {
+          freqMultiplier = 1 + smoothBass * 0.3;
+        } else if (ringIndex < 20) {
+          freqMultiplier = 1 + smoothMid * 0.3;
+        } else {
+          freqMultiplier = 1 + smoothHigh * 0.4;
         }
         
-        // Волновая деформация
-        let waveAmp = smoothMid * 15;
-        let waveFreq = 8 + ringIndex * 0.5;
+        let currentSize = baseSize * freqMultiplier;
         
-        fill(red(color), green(color), blue(color));
-        beginShape();
-        for (let a = 0; a < TWO_PI; a += 0.1) {
-          let wave = sin(a * waveFreq + waveOffset) * waveAmp;
-          let r = size/2 + wave;
-          let x = cos(a) * r;
-          let y = sin(a) * r;
-          vertex(x, y);
+        if (smoothHigh > 0.15 && ringIndex > 20) {
+          drawingContext.shadowBlur = smoothHigh * 30;
+          drawingContext.shadowColor = cols[colIndex % cols.length];
+        } else {
+          drawingContext.shadowBlur = 0;
         }
-        endShape(CLOSE);
+        
+        fill(cols[colIndex % cols.length]);
+        ellipse(0, 0, currentSize, currentSize);
         pop();
         
         drawingContext.shadowBlur = 0;
         
-        // Хроматическая аберрация при сильном басе
-        if (smoothBass > 0.3 && ringIndex < 10) {
-          let offset = smoothBass * 5;
-          fill(255, 0, 0, 50);
-          ellipse(offset, 0, size, size);
-          fill(0, 255, 255, 50);
-          ellipse(-offset, 0, size, size);
-        }
-        
-        // Мерцание от высоких частот
-        if (flickerIntensity > 0.2 && random() < flickerIntensity * 0.3) {
-          fill(255, flickerIntensity * 100);
-          ellipse(0, 0, size * 1.1, size * 1.1);
-        }
-        
-        angle += angleStep * map(size, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
-        size *= 0.88;
+        angle += angleStep * map(baseSize, MIN_SIZE, MAX_INIT_SIZE * 1.5, 1, 0, false);
+        baseSize *= 0.88;
         colIndex++;
         ringIndex++;
       }
@@ -354,7 +293,7 @@
     function drawCirclesStatic(currentLevel) {
       let angleStep = PI / 20;
       let colIndex = initColIndex;
-      let size = initSize * map(currentLevel, 0, 0.5, 1, 1.5);
+      let size = initSize * map(currentLevel, 0, 0.5, 1, 1.3);
       let angle = initAngle;
       while (size > MIN_SIZE) {
         push(); translate(width / 2, height / 2); rotate(angle);
@@ -412,7 +351,11 @@
       isDead() { return this.lifespan < 0; }
     }
 
-    function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+    function windowResized() { 
+      resizeCanvas(windowWidth, windowHeight); 
+      // Пересчитываем размер при ресайзе
+      MAX_INIT_SIZE = min(width, height) * 0.38;
+    }
   </script>
 </body>
 </html>
