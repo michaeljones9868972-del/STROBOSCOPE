@@ -48,7 +48,10 @@
       border-radius: 24px 18px 26px 16px / 18px 26px 16px 24px;
       transform: skewX(-8deg);
       text-shadow: 0 0 1px #fff;
+      white-space: nowrap;
     }
+    #playBtn .sticker.waiting { animation: blinkLoad 0.8s ease-in-out infinite; }
+    @keyframes blinkLoad { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
   </style>
 </head>
 <body>
@@ -75,6 +78,7 @@
     let beatDetected = false, beatDecay = 0;
     let smoothLevel = 0, pulseIntensity = 0;
     let lastDetachTime = 0;
+    let songLoaded = false, songFailed = false, pendingStart = false;
 
     function setup() {
       let cnv = createCanvas(windowWidth, windowHeight);
@@ -92,9 +96,15 @@
       fft = new p5.FFT(0.8, 1024);
 
       song = loadSound('m8.mp3', () => {
+        songLoaded = true;
         amplitude.setInput(song);
         fft.setInput(song);
-      }, (err) => { console.error('m8.mp3 error:', err); });
+        if (pendingStart) tryStartAudio();
+      }, (err) => {
+        console.error('m8.mp3 error:', err);
+        songFailed = true; songLoaded = true;
+        if (pendingStart) tryStartAudio();
+      });
 
       const playBtn = document.getElementById('playBtn');
 
@@ -121,19 +131,40 @@
     }
 
     function tryStartAudio() {
-      if (!song || isAudioStarted) return;
+      if (isAudioStarted) return;
+      if (!song || (!songFailed && (!songLoaded || !song.isLoaded()))) {
+        pendingStart = true;
+        const st = document.querySelector('#playBtn .sticker');
+        if (st) { st.textContent = 'LOADING…'; st.classList.add('waiting'); }
+        return;
+      }
+      pendingStart = false;
+      try { getAudioContext().resume(); } catch (e) {}
       userStartAudio().then(() => {
+        if (isAudioStarted) return;
         isAudioStarted = true;
-        song.loop();
+        safeLoop();
         lastBurstTime = millis();
         document.getElementById('playBtn').classList.add('hidden');
         const elem = document.documentElement;
         if (elem.requestFullscreen) elem.requestFullscreen().catch(() => {});
-      }).catch(() => {});
+      }).catch(() => {
+        if (!isAudioStarted) {
+          isAudioStarted = true;
+          safeLoop();
+          lastBurstTime = millis();
+          document.getElementById('playBtn').classList.add('hidden');
+        }
+      });
+    }
+
+    function safeLoop() {
+      if (songFailed || !song || !song.isLoaded()) return;
+      try { song.loop(); } catch (e) { console.warn('loop failed:', e); }
     }
 
     function toggleMute() {
-      if (!isAudioStarted) return;
+      if (!isAudioStarted || songFailed || !song || !song.isLoaded()) return;
       if (song.isPlaying()) song.pause();
       else { song.loop(); lastBurstTime = millis(); }
     }
@@ -143,11 +174,11 @@
       isPaused = !isPaused;
       if (isPaused) {
         pausedLevel = level;
-        song.pause();
+        if (song && song.isLoaded()) song.pause();
         particles = [];
         detachedCircles = [];
       } else {
-        song.loop();
+        safeLoop();
         lastBurstTime = millis();
       }
     }
@@ -179,7 +210,7 @@
         drawCirclesStatic(pausedLevel);
         return;
       }
-      if (isAudioStarted) {
+      if (isAudioStarted && !songFailed) {
         analyzeAudio();
         let now = millis();
         let delta = abs(level - lastLevel);
