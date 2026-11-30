@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@100..800&family=Dancing+Script:wght@400;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { background: #000; color: white; font-family: 'Martian Mono', monospace; overflow-x: hidden; height: 100vh; }
+    html, body { background: #000; color: white; font-family: 'Martian Mono', monospace; overflow-x: hidden; height: 100vh; height: 100dvh; }
     body { position: relative; }
     .a-hole { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; overflow: hidden; }
     .js-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
@@ -90,8 +90,8 @@
     .color-banner.active { opacity: 1; pointer-events: auto; }
     .color-banner-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 0 60px rgba(255,255,255,0.15); }
 
-    .gallery-wrapper { height: 100vh; overflow-y: scroll; scroll-snap-type: y mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-top: 100px; }
-    .gallery-page { height: 100vh; scroll-snap-align: center; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; padding: 0 40px; position: relative; }
+    .gallery-wrapper { height: 100vh; height: 100dvh; overflow-y: scroll; scroll-snap-type: y mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-top: 100px; }
+    .gallery-page { height: 100vh; height: 100dvh; scroll-snap-align: center; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; padding: 0 40px; position: relative; }
     .gallery-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 40px; max-width: 1800px; width: 100%; }
 
     .stroboscope-item { display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.3s, opacity 0.6s ease; opacity: 0; transform: translateY(40px); position: relative; }
@@ -172,6 +172,15 @@
     .palette-gif-download { position: static; width: 100%; height: 46px; border-radius: 8px; }
     .palette-gif-download svg { width: 22px; height: 22px; }
 
+    /* ===== МОБИЛЬНЫЙ СЛАЙДЕР ===== */
+    #mobileSlider { display: none; position: fixed; top: 70px; bottom: 60px; left: 0; right: 0; z-index: 40; overflow: hidden; touch-action: pan-y; }
+    .slider-track { display: flex; width: 300%; height: 100%; transform: translateX(-33.3333%); transition: transform 0.35s ease; will-change: transform; }
+    .slider-track.no-anim { transition: none; }
+    .slider-card { width: 33.3333%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 18px; gap: 14px; flex-shrink: 0; }
+    .slider-circle-wrap { position: relative; width: min(72vw, 46dvh); aspect-ratio: 1/1; }
+    .slider-circle-wrap .stroboscope-circle { cursor: pointer; }
+    .slider-frame { width: min(86vw, 420px); }
+
     @media (max-width:1400px){.gallery-grid{gap:30px}.rainbow-dot{width:28px;height:28px}}
     @media (max-width:1100px){
       .gallery-grid{grid-template-columns:repeat(2,1fr);gap:25px}
@@ -183,22 +192,21 @@
       .palette-main{grid-template-columns: 1fr;}
       .palette-gif-panel{display:none;}
     }
-    @media (max-width:700px){
-      .gallery-grid{grid-template-columns:1fr;gap:20px;max-width:400px}
-      .gallery-page{padding:0 15px}
-      .search-container input{width:150px;font-size:11px;padding:6px 10px}
-      .marquee-container{height:50px}
-      .marquee-content{font-size:11px;padding:0 20px}
-      .gallery-wrapper{padding-top:110px}
-      .color-banner,.house-banner{top:110px;bottom:50px;padding:10px}
-      .frame-kaomoji{font-size:22px}
-      .frame-name{font-size:20px}
-      .frame-contract{font-size:9px}
-      .heart-overlay{width:64px;height:64px}
-      .heart-count{font-size:14px;max-width:46px}
-      .mcap-badge,.cap-badge{font-size:11px;padding:5px 12px}
-      .palette-title{font-size:16px;gap:20px}
-      .rainbow-dot{width:24px;height:24px}
+    @media (max-width:768px){
+      .top-bar{justify-content:center;left:10px;right:10px;top:12px;}
+      .search-container,.palette-title,.rainbow-row,.home-icon,.lang-selector{display:none !important;}
+      .right-controls{gap:16px;}
+      .social-link{width:38px;height:38px;}
+      .social-link svg{width:24px;height:24px;}
+      .support-link{font-size:15px;}
+      .gallery-wrapper{display:none;}
+      #mobileSlider{display:block;}
+      .marquee-container{height:48px;}
+      .marquee-content{font-size:12px;padding:0 20px;}
+      .mcap-badge,.cap-badge{font-size:12px;padding:5px 12px;}
+      .frame-kaomoji{font-size:24px;}
+      .frame-name{font-size:22px;}
+      .frame-contract{font-size:10px;}
       .palette-modal{padding:15px;}
     }
   </style>
@@ -250,7 +258,10 @@
 
   <div class="house-banner" id="houseBanner"><img src="house.png" alt="Home" class="house-banner-img" id="houseBannerImg"></div>
   <div class="color-banner" id="colorBanner"><img src="" alt="" class="color-banner-img" id="colorBannerImg"></div>
+
   <div class="gallery-wrapper" id="galleryWrapper"></div>
+  <div id="mobileSlider"><div class="slider-track" id="sliderTrack"></div></div>
+
   <div class="marquee-container"><div class="marquee-content" id="marqueeContent"></div></div>
 
   <div class="palette-modal" id="paletteModal">
@@ -522,6 +533,99 @@
     }
     function setupIntersectionObserver(){ const o=new IntersectionObserver((es)=>{es.forEach(e=>{ if(e.isIntersecting)e.target.classList.add('visible'); else e.target.classList.remove('visible'); });},{threshold:0.3,root:document.getElementById('galleryWrapper')}); document.querySelectorAll('.stroboscope-item').forEach(i=>o.observe(i)); }
 
+    // ===== МОБИЛЬНЫЙ СЛАЙДЕР (цикличный, свайп) =====
+    const N = stroboscopes.length;
+    const sliderTrack = document.getElementById('sliderTrack');
+    let slideIndex = 0;
+    let animating = false;
+
+    function mod(a, m){ return ((a % m) + m) % m; }
+
+    function buildMobileCard(item){
+      const card = document.createElement('div');
+      card.className = 'slider-card';
+      const wrap = document.createElement('div');
+      wrap.className = 'slider-circle-wrap';
+      const mcap = document.createElement('div'); mcap.className='mcap-badge'; mcap.textContent='MCAP'; wrap.appendChild(mcap);
+      const cap = document.createElement('div'); cap.className='cap-badge'; cap.dataset.contract=item.contract; cap.textContent='$—'; wrap.appendChild(cap);
+      const circleDiv = document.createElement('div'); circleDiv.className='stroboscope-circle';
+      const fb = document.createElement('img'); fb.src=generateCircleSVG(item.colors); fb.alt=item.name; circleDiv.appendChild(fb);
+      const real = new Image(); real.onload=function(){ fb.remove(); circleDiv.appendChild(real); }; real.onerror=function(){ real.remove(); }; real.src=item.image;
+      wrap.appendChild(circleDiv);
+      circleDiv.addEventListener('click',(e)=>{ e.stopPropagation(); window.location.href=`page${item.id}.html`; });
+
+      const frame=document.createElement('div'); frame.className='stroboscope-frame slider-frame';
+      const top=document.createElement('div'); top.className='frame-top';
+      const icon=document.createElement('div'); icon.className='frame-icon'; const ii=document.createElement('img'); ii.src=generateCircleSVG(item.colors); ii.alt=item.name; icon.appendChild(ii);
+      const km=document.createElement('div'); km.className='frame-kaomoji'; km.textContent=item.kaomoji;
+      const nm=document.createElement('div'); nm.className='frame-name'; nm.textContent=item.ticker;
+      top.appendChild(icon); top.appendChild(km); top.appendChild(nm);
+      const ct=document.createElement('div'); ct.className='frame-contract'; ct.textContent=item.contract;
+      ct.addEventListener('click',async(e)=>{ e.stopPropagation(); try{await navigator.clipboard.writeText(item.contract);}catch(err){const t=document.createElement("textarea");t.value=item.contract;document.body.appendChild(t);t.select();document.execCommand("copy");document.body.removeChild(t);} ct.classList.add('copied'); setTimeout(()=>ct.classList.remove('copied'),2000); });
+      frame.appendChild(top); frame.appendChild(ct);
+
+      card.appendChild(wrap); card.appendChild(frame);
+      return card;
+    }
+
+    function buildThreeCards(){
+      sliderTrack.innerHTML='';
+      [-1,0,1].forEach(o=>{
+        sliderTrack.appendChild(buildMobileCard(stroboscopes[mod(slideIndex+o, N)]));
+      });
+      refreshAllCaps();
+    }
+
+    function setTrackPos(pct){ sliderTrack.style.transform = `translateX(${pct}%)`; }
+
+    function goTo(delta){
+      if(animating) return;
+      animating = true;
+      setTrackPos(delta > 0 ? '-66.6667%' : '0%');
+      const onEnd = () => {
+        sliderTrack.removeEventListener('transitionend', onEnd);
+        slideIndex = mod(slideIndex + delta, N);
+        sliderTrack.classList.add('no-anim');
+        setTrackPos('-33.3333%');
+        buildThreeCards();
+        void sliderTrack.offsetWidth;
+        sliderTrack.classList.remove('no-anim');
+        animating = false;
+      };
+      sliderTrack.addEventListener('transitionend', onEnd);
+      setTimeout(onEnd, 450); // страховка
+    }
+
+    // Жесты: свайп влево → следующий, вправо → предыдущий; тап → переход
+    let tsX=0, tsY=0, tsT=0, swiped=false;
+    const sliderEl = document.getElementById('mobileSlider');
+    sliderEl.addEventListener('touchstart', (e)=>{
+      tsX=e.touches[0].clientX; tsY=e.touches[0].clientY; tsT=Date.now(); swiped=false;
+    }, {passive:true});
+    sliderEl.addEventListener('touchmove', (e)=>{
+      if(Math.abs(e.touches[0].clientX - tsX) > 12) swiped=true;
+    }, {passive:true});
+    sliderEl.addEventListener('touchend', (e)=>{
+      const dx = e.changedTouches[0].clientX - tsX;
+      const dt = Date.now() - tsT;
+      if(!swiped && dt < 350 && Math.abs(dx) < 12) return; // тап обработается кликом по кругу
+      if(dx < -50) goTo(1);
+      else if(dx > 50) goTo(-1);
+    });
+    // Поддержка мыши для превью на десктопе в узком окне
+    sliderEl.addEventListener('click', (e)=>{
+      if(e.target.closest('.frame-contract') || e.target.closest('.stroboscope-circle')) return;
+    });
+    // Клавиши для теста
+    document.addEventListener('keydown', (e)=>{
+      if(window.innerWidth > 768) return;
+      if(e.key === 'ArrowLeft') goTo(1);
+      if(e.key === 'ArrowRight') goTo(-1);
+    });
+
+    buildThreeCards();
+    setTrackPos('-33.3333%');
+
     const galleryWrapper=document.getElementById('galleryWrapper');
     galleryWrapper.addEventListener('scroll',()=>{ if(isResetting)return; const st=galleryWrapper.scrollTop,ph=window.innerHeight,th=galleryWrapper.scrollHeight,vh=window.innerHeight; if(st+vh>=th-10){isResetting=true;galleryWrapper.style.scrollBehavior='auto';galleryWrapper.scrollTop=ph;setTimeout(()=>{galleryWrapper.style.scrollBehavior='smooth';isResetting=false;},50);} else if(st<=10){isResetting=true;galleryWrapper.style.scrollBehavior='auto';galleryWrapper.scrollTop=th-vh-ph;setTimeout(()=>{galleryWrapper.style.scrollBehavior='smooth';isResetting=false;},50);} });
     const searchInput=document.getElementById('searchInput');
@@ -755,7 +859,7 @@
 #106858, #0e594b, #1b7140, #176136, #1e5378, #184666, #583165, #502660, #1e2934, #1a232c
 #00202e, #003f5c, #2c4875, #8a508f, #bc5090, #3a0d1e, #54122a, #6d1837, #871d44, #a02351
 #332a34, #f6f6f6, #9397be, #5a69a9, #83699d, #999b67, #bdc18f, #6c9875, #c1c5d3, #bba5cf
-#495c30, #444d34, #185e2c, #4d3220, #52452f, #8c7049, #191a1f, #222423, #3f3e42, #a3a08e
+#495c30, #444d34, #185e2c, #4d3220, #52452f, #8c7049, #191a1f, #222423, #3f3e42, #a39e8e
 #360533, #786996, #ae7da2, #158b55, #84bc74, #cbd6b0, #17542b, #f8b800, #d2946b, #bc3c44
 #12141a, #232834, #2b3140, #323a4b, #571c42, #af005f, #c36b9a, #cda0b8, #d6d5d5, #ffffff
 #754d4e, #0b0b0c, #4b2d2f, #291b1e, #a5837c, #9c7374, #5b4c47, #2f2c28, #4c4454, #34343c
