@@ -143,14 +143,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 6% 5%;
+      padding: 5% 5% 4%;
       cursor: default;
       user-select: none;
       pointer-events: auto;
     }
     .launch-overlay .launch-title {
       font-family: 'Anton', sans-serif;
-      font-size: clamp(22px, 4.5vw, 42px);
+      font-size: clamp(20px, 4vw, 38px);
       font-weight: 400;
       color: #000;
       -webkit-text-stroke: 1.5px #fff;
@@ -165,17 +165,18 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      padding: 4% 0;
+      padding: 2% 0;
+      min-height: 0;
     }
     .launch-overlay .launch-img-wrap img {
-      max-width: 70%;
-      max-height: 70%;
+      max-width: 65%;
+      max-height: 100%;
       object-fit: contain;
       filter: drop-shadow(0 0 15px rgba(255,200,50,0.4));
     }
     .launch-overlay .launch-datetime {
       font-family: 'Anton', sans-serif;
-      font-size: clamp(18px, 3.8vw, 34px);
+      font-size: clamp(16px, 3.2vw, 30px);
       font-weight: 400;
       color: #000;
       -webkit-text-stroke: 1.5px #fff;
@@ -183,11 +184,12 @@
       text-align: center;
       line-height: 1.15;
       text-shadow: 0 0 12px rgba(255,255,255,0.5), 0 0 24px rgba(255,255,255,0.25);
+      flex-shrink: 0;
     }
     .launch-overlay .launch-datetime .time { display: block; }
     .launch-overlay .launch-datetime .date { display: block; }
 
-    .marquee-container { position: fixed; bottom: 0; left: 0; width: 100%; height: 60px; overflow: hidden; background: rgba(0,0,0,0.85); display: flex; align-items: center; z-index: 100; }
+    .marquee-container { position: fixed; bottom: 20px; left: 0; width: 100%; height: 60px; overflow: hidden; background: rgba(0,0,0,0.85); display: flex; align-items: center; z-index: 100; }
     .marquee-content { white-space: nowrap; animation: scroll-left 120s linear infinite; font-size: 15px; color: #a0d8f1; padding: 0 50px; font-family: 'Martian Mono', monospace; letter-spacing: 0.5px; }
     @keyframes scroll-left { 0%{transform:translateX(100vw)}100%{transform:translateX(-100%)} }
 
@@ -235,10 +237,10 @@
     .palette-gif-download { position: static; width: 100%; height: 46px; border-radius: 8px; }
     .palette-gif-download svg { width: 22px; height: 22px; }
 
-    /* Копирайт для десктопа */
-    .desktop-copyright {
+    /* Копирайт под бегущей строкой */
+    .copyright-text {
       position: fixed;
-      bottom: 64px;
+      bottom: 0;
       left: 0; right: 0;
       text-align: center;
       font-family: 'Martian Mono', monospace;
@@ -247,16 +249,43 @@
       z-index: 99;
       pointer-events: none;
       letter-spacing: 0.5px;
+      padding: 4px 0;
     }
 
     /* ===== МОБИЛЬНЫЙ СЛАЙДЕР ===== */
-    #mobileSlider { display: none; position: fixed; top: 70px; bottom: 60px; left: 0; right: 0; z-index: 40; overflow: hidden; touch-action: pan-y; }
+    #mobileSlider { display: none; position: fixed; top: 70px; bottom: 80px; left: 0; right: 0; z-index: 40; overflow: hidden; touch-action: pan-y; }
     .slider-track { display: flex; width: 300%; height: 100%; transform: translateX(-33.3333%); transition: transform 0.35s ease; will-change: transform; }
     .slider-track.no-anim { transition: none; }
     .slider-card { width: 33.3333%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 18px; gap: 14px; flex-shrink: 0; position: relative; }
     .slider-circle-wrap { position: relative; width: min(64vw, 38dvh); aspect-ratio: 1/1; }
     .slider-circle-wrap .stroboscope-circle { cursor: pointer; }
     .slider-frame { width: min(86vw, 420px); }
+
+    /* Мобильный поиск */
+    .mobile-search {
+      display: none;
+      position: fixed;
+      top: 70px;
+      left: 10px;
+      right: 10px;
+      z-index: 95;
+      background: rgba(0,0,0,0.85);
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(160,216,241,0.3);
+    }
+    .mobile-search input {
+      width: 100%;
+      background: rgba(0,0,0,0.6);
+      border: 1px solid rgba(160,216,241,0.5);
+      color: #a0d8f1;
+      padding: 10px 15px;
+      font-family: 'Martian Mono', monospace;
+      font-size: 13px;
+      border-radius: 4px;
+      outline: none;
+    }
+    .mobile-search input::placeholder { color: rgba(160,216,241,0.5); }
 
     @media (max-width:1400px){.gallery-grid{gap:30px}.rainbow-dot{width:28px;height:28px}}
     @media (max-width:1100px){
@@ -277,19 +306,22 @@
       .social-link svg{width:24px;height:24px;}
       .support-link{font-size:15px;}
       .gallery-wrapper{display:none;}
-      .desktop-copyright{display:none;}
-      #mobileSlider{display:block;top:92px;bottom:54px;}
+      #mobileSlider{display:block;top:130px;bottom:80px;}
       .slider-circle-wrap{width:min(64vw,38dvh);}
-      .marquee-container{height:48px;}
+      .marquee-container{height:44px;bottom:18px;}
       .marquee-content{font-size:12px;padding:0 20px;}
       .mcap-badge,.cap-badge{font-size:12px;padding:5px 12px;top:-16px;}
       .frame-kaomoji{font-size:18px;white-space:nowrap;}
       .frame-name{font-size:20px;}
       .frame-contract{font-size:10px;}
       .palette-modal{padding:15px;}
-      .launch-overlay{inset:-20px -12px -12px -12px;padding:8% 6%;}
-      .launch-overlay .launch-title{font-size:clamp(20px,6vw,36px);}
-      .launch-overlay .launch-datetime{font-size:clamp(16px,4.5vw,28px);}
+      .launch-overlay{inset:-20px -12px -12px -12px;padding:6% 5% 4%;}
+      .launch-overlay .launch-title{font-size:clamp(18px,5.5vw,32px);}
+      .launch-overlay .launch-datetime{font-size:clamp(14px,4vw,26px);}
+      .copyright-text{font-size:11px;bottom:0;}
+
+      /* Мобильный поиск виден */
+      .mobile-search{display:block;}
 
       /* Стрелки навигации */
       .nav-arrow {
@@ -316,20 +348,6 @@
       .nav-arrow.left  { left: 6px; }
       .nav-arrow.right { right: 6px; }
       .nav-arrow svg { width: 26px; height: 26px; fill: #fff; pointer-events: none; }
-
-      /* Копирайт под бегущей строкой */
-      .mobile-copyright {
-        position: fixed;
-        bottom: 52px;
-        left: 0; right: 0;
-        text-align: center;
-        font-family: 'Martian Mono', monospace;
-        font-size: 11px;
-        color: rgba(160, 216, 241, 0.75);
-        z-index: 99;
-        pointer-events: none;
-        letter-spacing: 0.5px;
-      }
     }
   </style>
 </head>
@@ -378,6 +396,11 @@
     </div>
   </div>
 
+  <!-- Мобильный поиск -->
+  <div class="mobile-search">
+    <input type="text" id="mobileSearchInput" placeholder="SEARCH BY NAME, TICKER, OR CONTRACT" maxlength="45">
+  </div>
+
   <div class="house-banner" id="houseBanner"><img src="house.png" alt="Home" class="house-banner-img" id="houseBannerImg"></div>
   <div class="color-banner" id="colorBanner"><img src="" alt="" class="color-banner-img" id="colorBannerImg"></div>
 
@@ -391,10 +414,9 @@
       <svg viewBox="0 0 24 24"><path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
     </button>
   </div>
-  <div class="mobile-copyright">(❤️‿❤️)© 2026 Stroboscope</div>
 
   <div class="marquee-container"><div class="marquee-content" id="marqueeContent"></div></div>
-  <div class="desktop-copyright">(❤️‿❤️)© 2026 Stroboscope</div>
+  <div class="copyright-text">(❤️‿❤️)© 2026 Stroboscope</div>
 
   <div class="palette-modal" id="paletteModal">
     <div class="palette-modal-header">
@@ -585,8 +607,8 @@
 
     // ===== МАССИВ КРУГОВ С ДАТАМИ ЗАПУСКА =====
     const stroboscopes = [
-      { id:1, name:"Neon", ticker:"11.12.2026", kaomoji:"15:30 UTC", image:"1krug.png", contract:"SOON", launchDate:"2020-01-01T00:00:00Z", colors:['#FE00EC','#049CE4','#02C9AF','#2B4F8D','#011034','#ffffff','#FE00EC','#049CE4','#02C9AF','#2B4F8D','#011034'] },
-      { id:2, name:"Prism", ticker:"HYPE", kaomoji:"٩(◕‿◕｡)۶", image:"2krug.png", contract:"SOON", launchDate:"2026-12-12T15:30:00Z", colors:['#ffb901','#d13e1b','#9f124a','#e591b2','#47c9dd','#ffffff','#ffb901','#d13e1b','#9f124a','#e591b2','#47c9dd'] },
+      { id:1, name:"Neon", ticker:"15:30 UTC", kaomoji:"11.12.2026", image:"1krug.png", contract:"SOON", launchDate:"2020-01-01T00:00:00Z", colors:['#FE00EC','#049CE4','#02C9AF','#2B4F8D','#011034','#ffffff','#FE00EC','#049CE4','#02C9AF','#2B4F8D','#011034'] },
+      { id:2, name:"Prism", ticker:"HYPE", kaomoji:"٩(◕‿◕｡)۶", image:"2krug.png", contract:"SOON", launchDate:"2020-01-01T00:00:00Z", colors:['#ffb901','#d13e1b','#9f124a','#e591b2','#47c9dd','#ffffff','#ffb901','#d13e1b','#9f124a','#e591b2','#47c9dd'] },
       { id:3, name:"Roots", ticker:"BLOOM", kaomoji:"(✿◠‿◠)", image:"3krug.png", contract:"SOON", launchDate:"2026-12-13T15:30:00Z", colors:['#14471E','#68904D','#C8D2D1','#EE9B01','#DA6A00','#ffffff','#14471E','#68904D','#C8D2D1','#EE9B01','#DA6A00'] },
       { id:4, name:"Eclipse", ticker:"SMIRK", kaomoji:"(¬‿¬)", image:"4krug.png", contract:"SOON", launchDate:"2026-12-14T15:30:00Z", colors:['#091B1A','#5D4A39','#A96F47','#FBCE02','#F27B57','#ffffff','#091B1A','#5D4A39','#A96F47','#FBCE02','#F27B57'] },
       { id:5, name:"Tide", ticker:"COZY", kaomoji:"(づ◡﹏◡)づ", image:"5krug.png", contract:"SOON", launchDate:"2026-12-15T15:30:00Z", colors:['#012E4A','#036280','#378BA4','#81BECE','#E8EDE7','#ffffff','#012E4A','#036280','#378BA4','#81BECE','#E8EDE7'] },
@@ -814,13 +836,21 @@
 
     const galleryWrapper=document.getElementById('galleryWrapper');
     galleryWrapper.addEventListener('scroll',()=>{ if(isResetting)return; const st=galleryWrapper.scrollTop,ph=window.innerHeight,th=galleryWrapper.scrollHeight,vh=window.innerHeight; if(st+vh>=th-10){isResetting=true;galleryWrapper.style.scrollBehavior='auto';galleryWrapper.scrollTop=ph;setTimeout(()=>{galleryWrapper.style.scrollBehavior='smooth';isResetting=false;},50);} else if(st<=10){isResetting=true;galleryWrapper.style.scrollBehavior='auto';galleryWrapper.scrollTop=th-vh-ph;setTimeout(()=>{galleryWrapper.style.scrollBehavior='smooth';isResetting=false;},50);} });
-    const searchInput=document.getElementById('searchInput');
-    searchInput.addEventListener('input',(e)=>{ 
-      const q=e.target.value.toLowerCase().trim(); 
+    
+    // ===== ПОИСК (десктоп + мобильный) =====
+    function applySearch(q) {
+      q = q.toLowerCase().trim();
       if(q==='') filteredStroboscopes=[...stroboscopes]; 
       else filteredStroboscopes=stroboscopes.filter(s=> !isLocked(s) && (s.name.toLowerCase().includes(q)||s.ticker.toLowerCase().includes(q)||s.kaomoji.includes(q)||s.contract.toLowerCase().includes(q))); 
-      renderStroboscopes(filteredStroboscopes); 
-    });
+      renderStroboscopes(filteredStroboscopes);
+    }
+    
+    const searchInput=document.getElementById('searchInput');
+    searchInput.addEventListener('input',(e)=> applySearch(e.target.value));
+    
+    const mobileSearchInput=document.getElementById('mobileSearchInput');
+    mobileSearchInput.addEventListener('input',(e)=> applySearch(e.target.value));
+    
     document.getElementById('homeIcon').addEventListener('click',()=>{ galleryWrapper.scrollTo({top:0,behavior:'smooth'}); });
     const homeIcon=document.getElementById('homeIcon'), houseBanner=document.getElementById('houseBanner'); let houseTimeout;
     homeIcon.addEventListener('mouseenter',()=>{ clearTimeout(houseTimeout); houseBanner.classList.add('active'); });
