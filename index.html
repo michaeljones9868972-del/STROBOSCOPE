@@ -565,7 +565,7 @@
     
     // ===== КОНЕЦ БЛОКА ЛАЙКОВ =====
 
-        // ===== МАРКЕТКАП: DexScreener -> price×supply (Solana RPC) -> CoinGecko =====
+            // ===== МАРКЕТКАП: DexScreener -> price×supply(RPC) -> Jupiter price×supply -> CoinGecko =====
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
     const supplyCache={}; const inflight={};
     async function getTokenSupply(mint){
@@ -580,13 +580,23 @@
       }catch(e){}
       return null;
     }
+    async function getJupiterPrice(mint){
+      try{
+        const res=await fetch(`https://lite-api.jup.ag/price/v2?ids=${mint}`);
+        if(res.ok){
+          const j=await res.json();
+          const p=(j&&j[mint])?parseFloat(j[mint].usdPrice):0;
+          if(p>0)return p;
+        }
+      }catch(e){}
+      return 0;
+    }
     async function fetchMarketCap(contract){
       if(/\d{2}\.\d{2}\.\d{4}/.test(contract))return null;
       if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
-      if(inflight[contract])return inflight[contract];   // дубли ждут один запрос
+      if(inflight[contract])return inflight[contract];
       inflight[contract]=(async()=>{
         let mc=0, price=0;
-        // 1) DexScreener: готовый marketCap/fdv ИЛИ цена для ручного расчёта
         try{
           const res=await fetch(`https://api.dexscreener.com/latest/dex/tokens/${contract}`);
           if(res.ok){
@@ -598,12 +608,13 @@
             }
           }
         }catch(e){}
-        // 2) если готового капа нет: кап = цена × supply из блокчейна
-        if(!mc&&price){
-          const supply=await getTokenSupply(contract);
-          if(supply)mc=price*supply;
+        if(!mc){
+          if(!price) price=await getJupiterPrice(contract);
+          if(price){
+            const supply=await getTokenSupply(contract);
+            if(supply) mc=price*supply;
+          }
         }
-        // 3) страховка CoinGecko (тоже с расчётом от цены, если кап не отдают)
         if(!mc){
           try{
             const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`);
@@ -639,11 +650,11 @@
           const tryFetch=(attempt)=>{
             fetchMarketCap(c).then(v=>{
               document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=v||'$—';});
-              if(!v&&attempt<3)setTimeout(()=>tryFetch(attempt+1),8000);
+              if(!v&&attempt<5)setTimeout(()=>tryFetch(attempt+1),5000);   // до 5 повторов каждые 5 сек
             });
           };
           tryFetch(0);
-        }, i*300);
+        }, i*200);
         i++;
       });
     }
