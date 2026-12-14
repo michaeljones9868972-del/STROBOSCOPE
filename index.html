@@ -565,13 +565,59 @@
     
     // ===== КОНЕЦ БЛОКА ЛАЙКОВ =====
 
+    // ===== МАРКЕТКАП: дедупликация запросов, DexScreener первым, лесенка и авто-повтор =====
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
-    async function fetchMarketCap(contract){ if(/\d{2}\.\d{2}\.\d{4}/.test(contract))return null; if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
-      try{ const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`); if(res.ok){ const data=await res.json(); const t=data[contract.toLowerCase()]; if(t&&t.usd_market_cap&&t.usd_market_cap>0){ const f=formatCap(t.usd_market_cap); marketCapCache[contract]=f; cacheTimestamps[contract]=Date.now(); return f; } } }catch(e){}
-      try{ const res=await fetch(`https://api.dexscreener.com/latest/dex/tokens/${contract}`); if(res.ok){ const data=await res.json(); if(data&&data.pairs&&data.pairs.length){ const s=data.pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0)); const mc=s[0].marketCap||s[0].fdv||0; if(mc>0){ const f=formatCap(mc); marketCapCache[contract]=f; cacheTimestamps[contract]=Date.now(); return f; } } } }catch(e){}
-      return null; }
+    const inflight={};
+    async function fetchMarketCap(contract){
+      if(/\d{2}\.\d{2}\.\d{4}/.test(contract))return null;
+      if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
+      if(inflight[contract])return inflight[contract];   // дубли ждут один и тот же запрос
+      inflight[contract]=(async()=>{
+        try{
+          const res=await fetch(`https://api.dexscreener.com/latest/dex/tokens/${contract}`);
+          if(res.ok){
+            const data=await res.json();
+            if(data&&data.pairs&&data.pairs.length){
+              const s=data.pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));
+              const mc=s[0].marketCap||s[0].fdv||0;
+              if(mc>0){const f=formatCap(mc);marketCapCache[contract]=f;cacheTimestamps[contract]=Date.now();delete inflight[contract];return f;}
+            }
+          }
+        }catch(e){}
+        try{
+          const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`);
+          if(res.ok){
+            const data=await res.json();
+            const t=data[contract.toLowerCase()];
+            if(t&&t.usd_market_cap&&t.usd_market_cap>0){const f=formatCap(t.usd_market_cap);marketCapCache[contract]=f;cacheTimestamps[contract]=Date.now();delete inflight[contract];return f;}
+          }
+        }catch(e){}
+        delete inflight[contract];
+        return null;
+      })();
+      return inflight[contract];
+    }
     function formatCap(n){ if(!n||isNaN(n))return '$0'; if(n>=1e9)return '$'+(n/1e9).toFixed(2)+'B'; if(n>=1e6)return '$'+(n/1e6).toFixed(2)+'M'; if(n>=1e3)return '$'+(n/1e3).toFixed(1)+'k'; return '$'+Math.round(n); }
-    async function refreshAllCaps(){ document.querySelectorAll('.cap-badge').forEach(badge=>{ const c=badge.dataset.contract; if(!c)return; if(/\d{2}\.\d{2}\.\d{4}/.test(c)){badge.textContent=c;return;} fetchMarketCap(c).then(v=>{ if(v)badge.textContent=v; else badge.textContent='$—'; }); }); }
+    async function refreshAllCaps(){
+      const seen=new Set();
+      let i=0;
+      document.querySelectorAll('.cap-badge').forEach(badge=>{
+        const c=badge.dataset.contract;
+        if(!c||seen.has(c))return;
+        seen.add(c);
+        if(/\d{2}\.\d{2}\.\d{4}/.test(c)){badge.textContent=c;return;}
+        setTimeout(()=>{
+          const tryFetch=(attempt)=>{
+            fetchMarketCap(c).then(v=>{
+              document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=v||'$—';});
+              if(!v&&attempt<3)setTimeout(()=>tryFetch(attempt+1),8000);   // авто-повтор при неудаче
+            });
+          };
+          tryFetch(0);
+        }, i*300);   // запросы идут лесенкой, не бурстом
+        i++;
+      });
+    }
 
     // ===== МАССИВ КРУГОВ С ДАТАМИ ЗАПУСКА =====
     const stroboscopes = [
