@@ -565,34 +565,63 @@
     
     // ===== КОНЕЦ БЛОКА ЛАЙКОВ =====
 
-    // ===== МАРКЕТКАП: дедупликация запросов, DexScreener первым, лесенка и авто-повтор =====
+        // ===== МАРКЕТКАП: DexScreener -> price×supply (Solana RPC) -> CoinGecko =====
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
-    const inflight={};
+    const supplyCache={}; const inflight={};
+    async function getTokenSupply(mint){
+      if(supplyCache[mint])return supplyCache[mint];
+      try{
+        const res=await fetch('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getTokenSupply',params:[mint]})});
+        if(res.ok){
+          const j=await res.json();
+          const v=(j&&j.result&&j.result.value)?j.result.value.uiAmount:0;
+          if(v>0){supplyCache[mint]=v;return v;}
+        }
+      }catch(e){}
+      return null;
+    }
     async function fetchMarketCap(contract){
       if(/\d{2}\.\d{2}\.\d{4}/.test(contract))return null;
       if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
-      if(inflight[contract])return inflight[contract];   // дубли ждут один и тот же запрос
+      if(inflight[contract])return inflight[contract];   // дубли ждут один запрос
       inflight[contract]=(async()=>{
+        let mc=0, price=0;
+        // 1) DexScreener: готовый marketCap/fdv ИЛИ цена для ручного расчёта
         try{
           const res=await fetch(`https://api.dexscreener.com/latest/dex/tokens/${contract}`);
           if(res.ok){
             const data=await res.json();
             if(data&&data.pairs&&data.pairs.length){
               const s=data.pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));
-              const mc=s[0].marketCap||s[0].fdv||0;
-              if(mc>0){const f=formatCap(mc);marketCapCache[contract]=f;cacheTimestamps[contract]=Date.now();delete inflight[contract];return f;}
+              mc=s[0].marketCap||s[0].fdv||0;
+              price=parseFloat(s[0].priceUsd)||0;
             }
           }
         }catch(e){}
-        try{
-          const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`);
-          if(res.ok){
-            const data=await res.json();
-            const t=data[contract.toLowerCase()];
-            if(t&&t.usd_market_cap&&t.usd_market_cap>0){const f=formatCap(t.usd_market_cap);marketCapCache[contract]=f;cacheTimestamps[contract]=Date.now();delete inflight[contract];return f;}
-          }
-        }catch(e){}
+        // 2) если готового капа нет: кап = цена × supply из блокчейна
+        if(!mc&&price){
+          const supply=await getTokenSupply(contract);
+          if(supply)mc=price*supply;
+        }
+        // 3) страховка CoinGecko (тоже с расчётом от цены, если кап не отдают)
+        if(!mc){
+          try{
+            const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`);
+            if(res.ok){
+              const data=await res.json();
+              const t=data[contract.toLowerCase()];
+              if(t){
+                mc=t.usd_market_cap||0;
+                if(!mc&&t.usd){
+                  const supply=supplyCache[contract]||await getTokenSupply(contract);
+                  if(supply)mc=t.usd*supply;
+                }
+              }
+            }
+          }catch(e){}
+        }
         delete inflight[contract];
+        if(mc>0){const f=formatCap(mc);marketCapCache[contract]=f;cacheTimestamps[contract]=Date.now();return f;}
         return null;
       })();
       return inflight[contract];
@@ -610,11 +639,11 @@
           const tryFetch=(attempt)=>{
             fetchMarketCap(c).then(v=>{
               document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=v||'$—';});
-              if(!v&&attempt<3)setTimeout(()=>tryFetch(attempt+1),8000);   // авто-повтор при неудаче
+              if(!v&&attempt<3)setTimeout(()=>tryFetch(attempt+1),8000);
             });
           };
           tryFetch(0);
-        }, i*300);   // запросы идут лесенкой, не бурстом
+        }, i*300);
         i++;
       });
     }
