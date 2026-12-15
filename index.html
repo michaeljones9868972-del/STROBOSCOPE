@@ -565,9 +565,10 @@
     
     // ===== КОНЕЦ БЛОКА ЛАЙКОВ =====
 
-            // ===== МАРКЕТКАП: DexScreener -> price×supply(RPC) -> Jupiter price×supply -> CoinGecko =====
+                // ===== МАРКЕТКАП: 5 источников + логи [MCAP] =====
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
     const supplyCache={}; const inflight={};
+    function isRealMint(c){ return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(c); }   // base58-минт, "SOON" не проходит
     async function getTokenSupply(mint){
       if(supplyCache[mint])return supplyCache[mint];
       try{
@@ -592,30 +593,44 @@
       return 0;
     }
     async function fetchMarketCap(contract){
-      if(/\d{2}\.\d{2}\.\d{4}/.test(contract))return null;
+      if(!isRealMint(contract))return null;                       // заглушки не дёргаем вообще
       if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
       if(inflight[contract])return inflight[contract];
       inflight[contract]=(async()=>{
-        let mc=0, price=0;
-        try{
+        let mc=0, price=0, src='';
+        try{                                                       // 1) DexScreener: готовый mc/fdv + цена
           const res=await fetch(`https://api.dexscreener.com/latest/dex/tokens/${contract}`);
           if(res.ok){
             const data=await res.json();
             if(data&&data.pairs&&data.pairs.length){
               const s=data.pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));
-              mc=s[0].marketCap||s[0].fdv||0;
-              price=parseFloat(s[0].priceUsd)||0;
+              mc=s[0].marketCap||s[0].fdv||0; price=parseFloat(s[0].priceUsd)||0;
+              if(mc)src='dex-mc';
             }
           }
         }catch(e){}
-        if(!mc){
-          if(!price) price=await getJupiterPrice(contract);
-          if(price){
-            const supply=await getTokenSupply(contract);
-            if(supply) mc=price*supply;
+        if(!mc&&price){                                            // 2) цена DexScreener × supply
+          const sup=await getTokenSupply(contract);
+          if(sup){mc=price*sup;src='dex-price×supply';}
+        }
+        if(!mc){                                                   // 3) цена Jupiter × supply
+          const p=await getJupiterPrice(contract);
+          if(p){
+            const sup=supplyCache[contract]||await getTokenSupply(contract);
+            if(sup){mc=p*sup;src='jup×supply';}
           }
         }
-        if(!mc){
+        if(!mc){                                                   // 4) GeckoTerminal
+          try{
+            const res=await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${contract}`);
+            if(res.ok){
+              const d=await res.json();
+              const a=d&&d.data&&d.data.attributes;
+              if(a){mc=parseFloat(a.market_cap_usd)||parseFloat(a.fdv_usd)||0;if(mc)src='geckoterminal';}
+            }
+          }catch(e){}
+        }
+        if(!mc){                                                   // 5) CoinGecko
           try{
             const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`);
             if(res.ok){
@@ -624,14 +639,16 @@
               if(t){
                 mc=t.usd_market_cap||0;
                 if(!mc&&t.usd){
-                  const supply=supplyCache[contract]||await getTokenSupply(contract);
-                  if(supply)mc=t.usd*supply;
+                  const sup=supplyCache[contract]||await getTokenSupply(contract);
+                  if(sup)mc=t.usd*sup;
                 }
+                if(mc)src='coingecko';
               }
             }
           }catch(e){}
         }
         delete inflight[contract];
+        console.log(`[MCAP] ${contract.slice(0,6)}… -> ${mc?formatCap(mc):'FAIL'} (${src||'все источники молчат'})`);
         if(mc>0){const f=formatCap(mc);marketCapCache[contract]=f;cacheTimestamps[contract]=Date.now();return f;}
         return null;
       })();
@@ -645,16 +662,19 @@
         const c=badge.dataset.contract;
         if(!c||seen.has(c))return;
         seen.add(c);
-        if(/\d{2}\.\d{2}\.\d{4}/.test(c)){badge.textContent=c;return;}
+        if(!isRealMint(c)){                                        // "SOON" и даты -> пишем как есть, без сети
+          document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=c;});
+          return;
+        }
         setTimeout(()=>{
           const tryFetch=(attempt)=>{
             fetchMarketCap(c).then(v=>{
               document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=v||'$—';});
-              if(!v&&attempt<5)setTimeout(()=>tryFetch(attempt+1),5000);   // до 5 повторов каждые 5 сек
+              if(!v&&attempt<10)setTimeout(()=>tryFetch(attempt+1),4000);   // 10 повторов по 4 сек
             });
           };
           tryFetch(0);
-        }, i*200);
+        }, i*250);
         i++;
       });
     }
@@ -1384,8 +1404,8 @@
     
         // Инициализация лайков при загрузке
     loadLikesFromGithub();
-    setInterval(loadLikesFromGithub, 60000);
-    setInterval(refreshAllCaps, 60000);
+    setInterval(loadLikesFromGithub, 30000);
+    setInterval(refreshAllCaps, 30000);
 
     document.addEventListener('DOMContentLoaded',()=>{const canvas=document.querySelector('.js-canvas');const ctx=canvas.getContext('2d');const rc=()=>{canvas.width=window.innerWidth;canvas.height=window.innerHeight;};rc();window.addEventListener('resize',rc);const parts=Array.from({length:100},()=>({x:Math.random()*canvas.width,y:Math.random()*canvas.height,r:Math.random()*2+1,s:Math.random()*0.5+0.1,a:Math.random()*Math.PI*2,c:`hsl(${Math.random()*360},70%,60%)`}));const anim=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);parts.forEach(p=>{p.x+=Math.cos(p.a)*p.s;p.y+=Math.sin(p.a)*p.s;if(p.x<0||p.x>canvas.width)p.a=Math.PI-p.a;if(p.y<0||p.y>canvas.height)p.a=-p.a;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.globalAlpha=0.6;ctx.fill();});requestAnimationFrame(anim);};anim();});
   </script>
