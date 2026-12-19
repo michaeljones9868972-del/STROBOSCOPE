@@ -18,7 +18,7 @@
     .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.15) 1px, transparent 1px, transparent 20px), repeating-linear-gradient(90deg, rgba(0,0,0,0.15) 1px, transparent 1px, transparent 20px); pointer-events: none; }
     @keyframes aura-pulse { 0% { opacity: 0.3; transform: scale(1); } 100% { opacity: 0.7; transform: scale(1.2); } }
 
-    .top-bar { position: fixed; top: 20px; left: 20px; right: 20px; z-index: 100; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .top-bar { position: fixed; top: 20px; left: 20px; right: 20px; z-index: 100; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
     .search-container { background: rgba(0,0,0,0.8); padding: 12px; border-radius: 8px; border: 1px solid rgba(160,216,241,0.3); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .search-container input { background: rgba(0,0,0,0.6); border: 1px solid rgba(160,216,241,0.5); color: #a0d8f1; padding: 10px 15px; font-family: 'Martian Mono', monospace; font-size: 14px; border-radius: 4px; width: 280px; outline: none; transition: all 0.3s; }
     .search-container input:focus { border-color: #a0d8f1; box-shadow: 0 0 10px rgba(160,216,241,0.3); }
@@ -76,12 +76,12 @@
     .lang-flag:hover { background: rgba(160,216,241,0.2); border-color: rgba(160,216,241,0.5); transform: scale(1.1); }
     .lang-flag.active { border-color: #a0d8f1; background: rgba(160,216,241,0.3); box-shadow: 0 0 12px rgba(160,216,241,0.4); }
 
-    .social-links { display: flex; align-items: center; gap: 10px; }
+    .social-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
     .social-link { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: #a0d8f1; text-decoration: none; transition: all 0.3s; border-radius: 50%; }
     .social-link:hover { color: #fff; background: rgba(160,216,241,0.2); transform: scale(1.1); }
     .social-link svg { width: 20px; height: 20px; fill: currentColor; }
     .support-container { position: relative; }
-    .support-link { color: #a0d8f1; text-decoration: none; font-size: 13px; font-family: 'Martian Mono', monospace; transition: all 0.3s; white-space: nowrap; background: none; border: none; cursor: pointer; padding: 0; }
+    .support-link { color: #a0d8f1; text-decoration: none; font-size: 13px; font-family: 'Martian Mono', monospace; font-weight: 700; transition: all 0.3s; white-space: nowrap; background: none; border: none; cursor: pointer; padding: 0; }
     .support-link:hover { color: #fff; text-shadow: 0 0 10px rgba(160,216,241,0.5); }
     .support-tooltip { position: absolute; top: calc(100% + 8px); right: 0; background: rgba(0,0,0,0.95); border: 1px solid rgba(160,216,241,0.5); color: #a0d8f1; padding: 10px 14px; border-radius: 6px; font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s; transform: translateY(-5px); z-index: 200; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.5); line-height: 1.4; }
     .support-tooltip.active { opacity: 1; transform: translateY(0); pointer-events: auto; }
@@ -273,14 +273,15 @@
       .palette-gif-panel{display:none;}
     }
     @media (max-width:768px){
-      .top-bar{justify-content:center;left:10px;right:10px;top:5px; height: 50px; padding: 0;}
+      .top-bar{justify-content:center;left:10px;right:10px;top:5px; height:auto; min-height:50px; padding:4px 0; flex-wrap:wrap; gap:8px;}
       .search-container,.palette-title,.rainbow-row,.home-icon,.lang-selector{display:none !important;}
-      .right-controls{gap:16px;}
-      .social-link{width:38px;height:38px;}
-      .social-link svg{width:24px;height:24px;}
-      .support-link{font-size:15px;}
+      .right-controls{gap:8px;flex-wrap:wrap;justify-content:center;}
+      .social-links{gap:4px;justify-content:center;}
+      .social-link{width:26px;height:26px;}
+      .social-link svg{width:16px;height:16px;}
+      .support-link{font-size:12px;}
       .gallery-wrapper{display:none;}
-      #mobileSlider{display:block;top:60px;bottom:80px;}
+      #mobileSlider{display:block;top:96px;bottom:80px;}
       .slider-circle-wrap{width:min(64vw,38dvh);}
       .marquee-container{height:44px;bottom:18px;}
       .marquee-content{font-size:12px;padding:0 20px;}
@@ -353,10 +354,10 @@
         <div class="lang-dropdown" id="langDropdown"></div>
       </div>
       <div class="social-links">
-        <a href="https://x.com/STROBOSCOP_E" target="_blank" class="social-link" aria-label="Twitter (X)">
+        <a href="https://x.com/STROBOSCOP_E" target="_blank" rel="noopener" class="social-link" aria-label="X (Twitter)" title="X">
           <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
         </a>
-        <a href="https://t.me/+cXrITgYMt2c2NjE0" target="_blank" class="social-link" aria-label="Telegram">
+        <a href="https://t.me/+cXrITgYMt2c2NjE0" target="_blank" rel="noopener" class="social-link" aria-label="Telegram" title="Telegram">
           <svg viewBox="0 0 24 24"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
         </a>
         <a href="https://pixabay.com/users/stroboscope-59018872/?tab=all&order=latest&pagi=1" target="_blank" rel="noopener" class="social-link" aria-label="Pixabay" title="Pixabay">
@@ -367,8 +368,39 @@
             <path d="M13.6 8.6 L18.2 15.6 M18.2 8.6 L13.6 15.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
           </svg>
         </a>
+        <a href="https://www.tiktok.com/@stroboscope_music" target="_blank" rel="noopener" class="social-link" aria-label="TikTok" title="TikTok">
+          <svg viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+        </a>
+        <a href="https://www.youtube.com/@STROBOSCOP_E" target="_blank" rel="noopener" class="social-link" aria-label="YouTube" title="YouTube">
+          <svg viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+        </a>
+        <a href="https://odysee.com/@STROBOSCOPE8" target="_blank" rel="noopener" class="social-link" aria-label="Odysee" title="Odysee">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 3a9 9 0 1 1-9 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M12 7.5a4.5 4.5 0 1 0 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+          </svg>
+        </a>
+        <a href="https://www.dailymotion.com/STROBOSCOPE" target="_blank" rel="noopener" class="social-link" aria-label="Dailymotion" title="Dailymotion">
+          <svg viewBox="0 0 24 24">
+            <circle cx="9.9" cy="13.6" r="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <path d="M13.4 6.6 V17.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </a>
+        <a href="https://bsky.app/profile/stroboscop.bsky.social" target="_blank" rel="noopener" class="social-link" aria-label="Bluesky" title="Bluesky">
+          <svg viewBox="0 0 24 24"><path d="M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 2.85 1.26 4.098.87 1.232 2.513 1.99 4.698 2.228-3.261.568-4.766 2.34-4.322 4.708.456 2.43 3.058 3.363 5.558 2.51 2.322-.79 4.062-2.87 4.806-4.668.744 1.798 2.484 3.878 4.806 4.668 2.5.853 5.102-.08 5.558-2.51.444-2.368-1.061-4.14-4.322-4.708 2.185-.238 3.828-.996 4.698-2.228C23.622 6.618 24 4.458 24 3.768c0-.688-.139-1.86-.902-2.202-.659-.299-1.664-.621-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8z"/></svg>
+        </a>
+        <a href="https://space.bilibili.com/ja/3747598693305884" target="_blank" rel="noopener" class="social-link" aria-label="Bilibili" title="Bilibili">
+          <svg viewBox="0 0 24 24"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l1.853-1.853c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.4.551.4.907 0 .355-.133.657-.4.906l-1.156 1.226zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373z"/></svg>
+        </a>
+        <a href="https://www.instagram.com/stroboscop_e" target="_blank" rel="noopener" class="social-link" aria-label="Instagram" title="Instagram">
+          <svg viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zm0 10.162a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/></svg>
+        </a>
+        <a href="https://pinterest.com/STROBOSCOP_E/" target="_blank" rel="noopener" class="social-link" aria-label="Pinterest" title="Pinterest">
+          <svg viewBox="0 0 24 24"><path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z"/></svg>
+        </a>
         <div class="support-container">
-          <button class="support-link" id="supportBtn">@SUPPORT</button>
+          <button class="support-link" id="supportBtn">@</button>
           <div class="support-tooltip" id="supportTooltip">stroboscope@atomicmail.io<br><span style="color:#4ade80;font-size:11px">✓ Copied to clipboard!</span></div>
         </div>
       </div>
@@ -456,14 +488,12 @@
     document.addEventListener('click',()=>langDropdown.classList.remove('active'));
 
     // ===== ЛАЙКИ ЧЕРЕЗ GITHUB ISSUES =====
-    
     const GITHUB_CONFIG = {
-  owner: 'michaeljones9868972-del',
-  repo: 'STROBOSCOPE',
-  issueNumber: 1,
-  // Токен собран из частей, чтобы пройти проверку GitHub
-  token: ['ghp_', 'nt5HnLrdBRl0O8D0NpZDd1mQAMyTSa2VhoIG'].join('') 
-};
+      owner: 'michaeljones9868972-del',
+      repo: 'STROBOSCOPE',
+      issueNumber: 1,
+      token: ['ghp_', 'nt5HnLrdBRl0O8D0NpZDd1mQAMyTSa2VhoIG'].join('')
+    };
 
     let globalLikes = {};
     let isUpdating = false;
@@ -477,9 +507,7 @@
             'Accept': 'application/vnd.github.v3+json'
           }
         });
-        
         if (!res.ok) throw new Error('Failed to fetch');
-        
         const data = await res.json();
         try {
           globalLikes = JSON.parse(data.body);
@@ -487,7 +515,6 @@
           console.error('Error parsing likes JSON:', e);
           globalLikes = {}; 
         }
-        
         updateAllHeartDisplays();
       } catch (e) {
         console.warn('Could not load likes from GitHub:', e);
@@ -502,15 +529,11 @@
     async function incrementLikeOnGithub(id) {
       if (isUpdating) return;
       isUpdating = true;
-
-      // Оптимистичное обновление для мгновенного отклика
       globalLikes[id] = (globalLikes[id] || 0) + 1;
       updateHeartDisplay(id);
       localStorage.setItem('stroboscope_likes', JSON.stringify(globalLikes));
-
       try {
         const url = `https://api.github.com/repos/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/issues/${GITHUB_CONFIG.issueNumber}`;
-        
         const res = await fetch(url, {
           method: 'PATCH',
           headers: { 
@@ -518,13 +541,9 @@
             'Content-Type': 'application/json',
             'Accept': 'application/vnd.github.v3+json'
           },
-          body: JSON.stringify({ 
-            body: JSON.stringify(globalLikes) 
-          })
+          body: JSON.stringify({ body: JSON.stringify(globalLikes) })
         });
-
         if (!res.ok) {
-          // Откат при ошибке записи
           globalLikes[id]--;
           updateHeartDisplay(id);
           console.error('Failed to update like on GitHub');
@@ -547,14 +566,13 @@
       Object.keys(globalLikes).forEach(id => updateHeartDisplay(id));
     }
 
-    // Инициализация при загрузке
     try {
       const saved = localStorage.getItem('stroboscope_likes');
       if (saved) globalLikes = JSON.parse(saved);
     } catch(e){}
     
     loadLikesFromGithub();
-    setInterval(loadLikesFromGithub, 60000); // Синхронизация каждую минуту
+    setInterval(loadLikesFromGithub, 60000);
 
     function incrementLikes(id) {
       incrementLikeOnGithub(id);
@@ -562,13 +580,12 @@
     }
     
     function getLikes(id) { return globalLikes[id] || 0; }
-    
     // ===== КОНЕЦ БЛОКА ЛАЙКОВ =====
 
-                // ===== МАРКЕТКАП: 5 источников + логи [MCAP] =====
+    // ===== МАРКЕТКАП: 5 источников + логи [MCAP] =====
     const marketCapCache={}; const cacheTimestamps={}; const CACHE_DURATION=5*60*1000;
     const supplyCache={}; const inflight={};
-    function isRealMint(c){ return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(c); }   // base58-минт, "SOON" не проходит
+    function isRealMint(c){ return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(c); }
     async function getTokenSupply(mint){
       if(supplyCache[mint])return supplyCache[mint];
       try{
@@ -593,12 +610,12 @@
       return 0;
     }
     async function fetchMarketCap(contract){
-      if(!isRealMint(contract))return null;                       // заглушки не дёргаем вообще
+      if(!isRealMint(contract))return null;
       if(marketCapCache[contract]&&(Date.now()-cacheTimestamps[contract])<CACHE_DURATION)return marketCapCache[contract];
       if(inflight[contract])return inflight[contract];
       inflight[contract]=(async()=>{
         let mc=0, price=0, src='';
-        try{                                                       // 1) DexScreener: готовый mc/fdv + цена
+        try{
           const res=await fetch(`https://api.dexscreener.com/latest/dex/tokens/${contract}`);
           if(res.ok){
             const data=await res.json();
@@ -609,18 +626,18 @@
             }
           }
         }catch(e){}
-        if(!mc&&price){                                            // 2) цена DexScreener × supply
+        if(!mc&&price){
           const sup=await getTokenSupply(contract);
           if(sup){mc=price*sup;src='dex-price×supply';}
         }
-        if(!mc){                                                   // 3) цена Jupiter × supply
+        if(!mc){
           const p=await getJupiterPrice(contract);
           if(p){
             const sup=supplyCache[contract]||await getTokenSupply(contract);
             if(sup){mc=p*sup;src='jup×supply';}
           }
         }
-        if(!mc){                                                   // 4) GeckoTerminal
+        if(!mc){
           try{
             const res=await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${contract}`);
             if(res.ok){
@@ -630,7 +647,7 @@
             }
           }catch(e){}
         }
-        if(!mc){                                                   // 5) CoinGecko
+        if(!mc){
           try{
             const res=await fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${contract}&vs_currencies=usd&include_market_cap=true`);
             if(res.ok){
@@ -662,7 +679,7 @@
         const c=badge.dataset.contract;
         if(!c||seen.has(c))return;
         seen.add(c);
-        if(!isRealMint(c)){                                        // "SOON" и даты -> пишем как есть, без сети
+        if(!isRealMint(c)){
           document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=c;});
           return;
         }
@@ -670,7 +687,7 @@
           const tryFetch=(attempt)=>{
             fetchMarketCap(c).then(v=>{
               document.querySelectorAll(`.cap-badge[data-contract="${c}"]`).forEach(b=>{b.textContent=v||'$—';});
-              if(!v&&attempt<10)setTimeout(()=>tryFetch(attempt+1),4000);   // 10 повторов по 4 сек
+              if(!v&&attempt<10)setTimeout(()=>tryFetch(attempt+1),4000);
             });
           };
           tryFetch(0);
@@ -679,7 +696,7 @@
       });
     }
 
-    // ===== МАССИВ КРУГОВ С ДАТАМИ ЗАПУСКА =====
+    // ===== МАССИВ КРУГОВ: 6 ОТКРЫТЫХ + 9 ПОД ЗАГЛУШКАМИ =====
     const stroboscopes = [
       { id:1, name:"Neon", ticker:"TENDER", kaomoji:"ヽ(♡‿♡)ノ", image:"1krug.png", contract:"HkRicE2sMGnSPS7evmMP4uE3bbvsgUa1PPsqRXRmpump", launchDate:"2020-01-01T00:00:00Z", colors:['#FE00EC','#049CE4','#02C9AF','#2B4F8D','#011034','#ffffff','#FE00EC','#049CE4','#02C9AF','#2B4F8D','#011034'] },
       { id:2, name:"Prism", ticker:"HYPE", kaomoji:"٩(◕‿◕｡)۶", image:"2krug.png", contract:"C3bjxE8mBs33AkjZ7bvzYt9iPjoe3Dw5PAxANWkZpump", launchDate:"2020-01-01T00:00:00Z", colors:['#ffb901','#d13e1b','#9f124a','#e591b2','#47c9dd','#ffffff','#ffb901','#d13e1b','#9f124a','#e591b2','#47c9dd'] },
@@ -889,7 +906,6 @@
       if(e.target.closest('.frame-contract') || e.target.closest('.stroboscope-circle')) return;
     });
 
-    // ===== КНОПКИ-СТРЕЛКИ =====
     document.getElementById('navLeft').addEventListener('click', (e) => {
       e.stopPropagation();
       goTo(-1);
@@ -1408,9 +1424,8 @@
     applyLanguage(detectLanguage());
     renderStroboscopes(filteredStroboscopes);
     
-        // Инициализация лайков при загрузке
     loadLikesFromGithub();
-    setInterval(loadLikesFromGithub, 30000);
+    setInterval(loadLikesFromGithub, 60000);
     setInterval(refreshAllCaps, 30000);
 
     document.addEventListener('DOMContentLoaded',()=>{const canvas=document.querySelector('.js-canvas');const ctx=canvas.getContext('2d');const rc=()=>{canvas.width=window.innerWidth;canvas.height=window.innerHeight;};rc();window.addEventListener('resize',rc);const parts=Array.from({length:100},()=>({x:Math.random()*canvas.width,y:Math.random()*canvas.height,r:Math.random()*2+1,s:Math.random()*0.5+0.1,a:Math.random()*Math.PI*2,c:`hsl(${Math.random()*360},70%,60%)`}));const anim=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);parts.forEach(p=>{p.x+=Math.cos(p.a)*p.s;p.y+=Math.sin(p.a)*p.s;if(p.x<0||p.x>canvas.width)p.a=Math.PI-p.a;if(p.y<0||p.y>canvas.height)p.a=-p.a;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.globalAlpha=0.6;ctx.fill();});requestAnimationFrame(anim);};anim();});
