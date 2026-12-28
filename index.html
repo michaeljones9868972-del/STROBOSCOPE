@@ -1314,7 +1314,7 @@
       if(gifAnimFrame) cancelAnimationFrame(gifAnimFrame);
       gifPhase=0;
       const ctx=gifCanvas.getContext('2d');
-      function frame(){ drawRings(ctx,800,colors,Math.floor(gifPhase)); gifPhase+=0.12; gifAnimFrame=requestAnimationFrame(frame); }
+      function frame(){ drawRings(ctx,800,colors,Math.floor(gifPhase)); gifPhase+=0.06; gifAnimFrame=requestAnimationFrame(frame); }
       frame();
     }
 
@@ -1368,7 +1368,7 @@
             cache.set(key,bestIdx);
             pixels[i]=bestIdx;
           }
-          frames.push({pixels,delay:9});
+          frames.push({pixels,delay:18});
           if(f%3===2)await new Promise(r=>setTimeout(r,0));
         }
         const bytes=[];
