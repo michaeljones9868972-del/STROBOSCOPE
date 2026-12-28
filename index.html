@@ -961,13 +961,13 @@
     supportBtn.addEventListener('click',async(e)=>{e.stopPropagation();try{await navigator.clipboard.writeText(supportEmail);}catch(err){const t=document.createElement("textarea");t.value=supportEmail;document.body.appendChild(t);t.select();document.execCommand("copy");document.body.removeChild(t);}supportTooltip.classList.add('active');setTimeout(()=>supportTooltip.classList.remove('active'),2500);});
 
     // ===== 295 ПАЛИТР =====
-    const RAW_PALETTES = `#0a2d2e, #1c4e4f, #436e6f, #6a8e8f, #879693, #a49e97, #deae9f, #efd7cf, #f7ebe7, #ffffff
-#c7a5aa, #b19297, #9c8185, #877074, #735e62, #5e4d50, #4a3c3f, #352b2d, #21191c, #0c080a
-#ffadad, #ffd6a5, #fdffb6, #caffbf, #96e8ff, #a0c4ff, #bdb2ff, #debcff, #ffc6ff, #ffa7dc
-#ff595e, #ff924c, #ffca3a, #c5ca30, #8ac926, #52a675, #1982c4, #4267ac, #6a4c93, #b5a6c9
-#6886af, #d7adbe, #ab94b0, #116594, #242d62, #585387, #adb7dc, #b6c6db, #82465c, #c56477
-#3a4642, #574949, #715256, #875861, #a45c6e, #c16277, #db6882, #e8b3bc, #edd3d3, #f2eae7
-#8aeba9, #82c09f, #7a9494, #8b8895, #9b7b96, #bc7d8a, #de8891, #ff9397, #ff9a80, #ffa780
+    const RAW_PALETTES = `#b30000, #cc0000, #e60000, #ff1a1a, #ff4d4d, #ff8080, #ffb3b3, #ffd9d9, #fff0f0, #ffffff
+#b34700, #cc5200, #e65c00, #ff6600, #ff8533, #ffa366, #ffc299, #ffe0cc, #fff2e6, #ffffff
+#b38f00, #cca300, #e6b800, #ffcc00, #ffd633, #ffe066, #ffeb99, #fff5cc, #fffaeb, #ffffff
+#006600, #008000, #009900, #00b300, #19cc19, #4dd94d, #8ce68c, #c6f2c6, #ebfaeb, #ffffff
+#007399, #008fb3, #00b8e6, #00ccff, #33d6ff, #66e0ff, #99ebff, #ccf5ff, #ebfbff, #ffffff
+#001a66, #002699, #0033cc, #0040ff, #3366ff, #668cff, #99b3ff, #ccd9ff, #ebf0ff, #ffffff
+#4d0080, #6600aa, #8000d4, #9900ff, #ad33ff, #c266ff, #d699ff, #ebccff, #f7ebff, #ffffff
 #bd959d, #94214b, #9e0f1e, #ad382b, #63141c, #463a49, #096377, #5b7436, #d4af37, #edffad
 #c7522a, #cb6036, #cf6e41, #d68a58, #dea66f, #e5c185, #f0daa5, #fbf2c4, #dae0b8, #b8cdab
 #062456, #1d3867, #334d77, #4a6188, #627799, #7a8ca9, #93a2ba, #adb9cb, #c8d0dc, #e3e7ee
